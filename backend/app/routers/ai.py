@@ -9,7 +9,7 @@ from sqlmodel import Session
 from ..db import get_session
 from ..models import Task, Event
 from ..services.live import log_event
-from ..ai import write_handover
+from ..ai import write_handover, read_photo_bytes
 from ..ai.util import (
     TaskDraft, HandoverSummary, AskResponse, ReadPhotoResponse,
     VoiceTaskResponse, GapsResponse, DigestResponse,
@@ -182,12 +182,11 @@ async def ai_read_photo(
     kind: str = Form("prescription")
 ):
     """Read a prescription photo or medical slip and return task drafts."""
-    # Read file to validate it's an image
     content = await file.read()
     if not content:
         raise HTTPException(400, "Empty file")
     # TODO: validate image type
-    return _stub_response("read-photo")
+    return read_photo_bytes(content, kind)
 
 
 @router.post("/voice-task")
