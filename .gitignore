@@ -1,0 +1,17 @@
+# secrets
+.env
+# python
+__pycache__/
+*.pyc
+.venv/
+venv/
+backend/saaya.db
+backend/uploads/
+# node
+node_modules/
+dist/
+# os / editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
