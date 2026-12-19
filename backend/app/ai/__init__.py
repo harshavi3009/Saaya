@@ -32,58 +32,59 @@ __all__ = [
 ]
 
 
-def warm_cache(session: "Session") -> None:
-    """Pre-populate AI cache for today's demo steps so answers work with Wi-Fi off.
+def warm_cache(session: "Session") -> dict:
+    """Before the demo (network up): ask the AI once for today's handovers + the demo questions and voice notes.
 
-    Calls each AI function once while the network is up, storing the result in
-    the in-memory cache. During the demo (Wi-Fi off), every function reads from
-    cache instead of calling a provider. Never raises.
+    Each good AI answer is saved as "last good answer". It is used only if every AI provider fails later
+    AND the facts are still exactly the same (same log lines / same handover lists / same voice text);
+    otherwise the plain-Python fallback answers, which is always correct. Never raises.
+
+    Returns a report: {"ok", "saved", "not_saved", "items": [{"what", "provider"}]}
+    ok = True only if every item got a real AI answer (provider deepseek/gemini/nvidia).
     """
-    from datetime import datetime, date, timedelta
+    from datetime import date, datetime, timedelta
     from sqlmodel import select
     from ..models import Shift
 
+    items = []
+
+    def run(what, fn):
+        try:
+            provider = (fn() or {}).get("provider", "fallback")
+        except Exception as e:  # warm-up never crashes
+            provider = f"error: {e}"
+        items.append({"what": what, "provider": provider})
+
     today = date.today()
-    today_start = datetime.combine(today, datetime.min.time()).isoformat()
-    today_end = datetime.combine(today + timedelta(days=1), datetime.min.time()).isoformat()
-
-    # --- Warm handover cache for today's shifts only ---
+    day_start = datetime.combine(today, datetime.min.time()).isoformat()
+    day_end = datetime.combine(today + timedelta(days=1), datetime.min.time()).isoformat()
     try:
-        shifts = session.exec(select(Shift).where(
-            Shift.start >= today_start, Shift.start < today_end
-        )).all()
-        for shift in shifts:
-            try:
-                write_handover(session, shift.id)
-            except Exception:
-                pass  # warm cache never crashes
+        shifts = session.exec(select(Shift).where(Shift.start >= day_start, Shift.start < day_end)).all()
     except Exception:
-        pass
+        shifts = []
+    for shift in shifts:
+        run(f"handover: {shift.label or 'shift'} {shift.start[11:16]}-{shift.end[11:16]}",
+            lambda sid=shift.id: write_handover(session, sid))
 
-    # --- Warm ask cache for demo questions ---
-    demo_questions = [
+    for q in [
         "Did Ma take her BP tablet today?",
         "Did Ma take all her tablets?",
-        "Was the morning walk done?",
+        "Was the walk done?",
         "What was Ma's sugar reading?",
         "Did Ma have breakfast?",
         "Has Ma taken her evening medicine?",
-    ]
-    for q in demo_questions:
-        try:
-            ask(session, q, "rohan")
-        except Exception:
-            pass
+    ]:
+        run(f"ask: {q}", lambda q=q: ask(session, q, "rohan"))
 
-    # --- Warm voice cache for demo voice commands ---
-    demo_voice = [
+    for v in [
         "Give Ma her evening BP tablet at 8 PM",
         "Remind me about Ma's dinner at 7 PM",
         "Priya please give Ma her medicine",
         "Tell Rohan Ma needs her tablet",
-    ]
-    for v in demo_voice:
-        try:
-            voice_to_task(v, "priya", session)
-        except Exception:
-            pass
+    ]:
+        run(f"voice: {v}", lambda v=v: voice_to_task(v, "priya", session))
+
+    real = ("deepseek", "gemini", "nvidia")
+    saved = sum(1 for i in items if i["provider"] in real)
+    return {"ok": bool(items) and saved == len(items), "saved": saved, "not_saved": len(items) - saved,
+            "items": items}
