@@ -1,5 +1,6 @@
 """R10: demo buttons. (end-shift lives in routers/handovers.py)"""
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel
 from sqlmodel import Session, select
 
 from ..db import get_session
@@ -24,6 +25,25 @@ def reset(session: Session = Depends(get_session)):
     handover_svc.reminded.difference_update({k for k in handover_svc.reminded if k[0] == gid})
     broadcast({"kind": "reset"})
     return {"ok": True}
+
+
+class BandMode(BaseModel):
+    medicine_only: bool
+
+
+@router.get("/band-mode")
+def get_band_mode():
+    """Is "medicine buzz only" on? (the band then only taps for medicine reminders)"""
+    return {"medicine_only": band.medicine_only()}
+
+
+@router.post("/band-mode")
+def set_band_mode(body: BandMode, request: Request):
+    from ..auth import audit, me
+    band.set_medicine_only(body.medicine_only)
+    audit("band.mode", me(request), "medicine buzz only " + ("on" if body.medicine_only else "off"), request)
+    broadcast({"kind": "band_mode", "medicine_only": body.medicine_only})
+    return {"medicine_only": body.medicine_only}
 
 
 @router.post("/due-now/{task_id}")

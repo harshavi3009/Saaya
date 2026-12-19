@@ -62,6 +62,7 @@ let events = [
   { id: 6, at: iso(today, 12, 15), type: 'band.obstacle', source: 'band', actor_id: null, task_id: null, data: { distance_cm: 38 } },
 ]
 let nextEventId = 100
+let bandMedicineOnly = false
 
 // ---- tiny live-update bus so useLive works in mock mode ----
 const listeners = new Set()
@@ -197,6 +198,10 @@ export async function handle(method, path, body, query = {}) {
     return delay({ token: 'demo-token', url: `${location.origin}/doctor/demo-token`, expires_at: iso(addDays(today, 1), 12) })
 
   if (path === '/api/demo/reset') return delay({ ok: true })
+  if (path === '/api/demo/band-mode') {
+    if (method === 'POST') { bandMedicineOnly = !!body?.medicine_only; emit({ kind: 'band_mode', medicine_only: bandMedicineOnly }) }
+    return delay({ medicine_only: bandMedicineOnly })
+  }
   if ((m = path.match(/^\/api\/demo\/due-now\/(\d+)$/))) {
     const t = find(tasks, m[1]); t.status = 'reminding'; t.due_at = nowIso(); emit({ kind: 'task', task: t })
     setTimeout(() => emit({ kind: 'alert', level: 2, title: `${t.title} not done`, body: 'Ma has not responded', task_id: t.id, to: ['rohan'] }), 3000)

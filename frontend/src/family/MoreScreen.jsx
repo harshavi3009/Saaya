@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import * as api from '../shared/api.js'
 import { USE_MOCK } from '../shared/api.js'
 import { Avatar, Card, Glyph, ThemeToggle } from '../shared/ui'
 import { currentGroup } from '../shared/person.js'
+import { useLive } from '../shared/live.js'
 import { useFamily } from './FamilyContext.jsx'
 import { nameOf } from './util.js'
 
@@ -67,9 +68,42 @@ export default function MoreScreen() {
               <span className="w-10 h-10 rounded-full bg-lilac-soft text-lilac flex items-center justify-center"><Glyph name={ic} size={22} /></span><span className="font-extrabold">{label}</span></Card>
           ))}
         </div>
+        {role !== 'caretaker' && <BandSwitch />}
         {note && <p className="text-sm font-bold text-fg-soft animate-fade-up" role="status">{note}</p>}
       </section>
     </div>
   )
 }
 
+
+// Switch under the demo buttons: "medicine buzz only". On = the band taps only for medicine reminders
+// (so "Meds now" still taps); no taps for other reminders, done, SOS or its own drop/obstacle warnings.
+function BandSwitch() {
+  const [on, setOn] = useState(null)   // null = not loaded (hidden if the server doesn't know the switch)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  useEffect(() => { api.bandMode().then((r) => setOn(!!r.medicine_only)).catch(() => setOn(null)) }, [])
+  useLive((m) => { if (m.kind === 'band_mode') setOn(!!m.medicine_only) })
+  if (on === null) return null
+  const flip = async () => {
+    setBusy(true); setErr('')
+    try { setOn((await api.setBandMode(!on)).medicine_only) } catch (e) { setErr(e.message) }
+    setBusy(false)
+  }
+  return (
+    <Card tone="white" i={9} className="!p-4 flex flex-col gap-2">
+      <div className="flex items-center gap-3">
+        <span className="w-10 h-10 shrink-0 rounded-full bg-lilac-soft text-lilac flex items-center justify-center"><Glyph name="pill" size={22} /></span>
+        <div className="flex-1 min-w-0">
+          <div className="font-extrabold">Band: medicine buzz only</div>
+          <div className="text-xs font-bold text-muted">{on ? 'The band taps only for medicine reminders.' : 'The band taps for everything.'}</div>
+        </div>
+        <button type="button" role="switch" aria-checked={on} aria-label="Band: medicine buzz only" disabled={busy} onClick={flip}
+          className={`press relative shrink-0 w-16 h-9 rounded-full transition-colors duration-200 disabled:opacity-60 ${on ? 'bg-lime' : 'bg-muted/40'}`}>
+          <span className={`absolute top-1 left-1 w-7 h-7 rounded-full bg-white shadow transition-transform duration-200 ${on ? 'translate-x-7' : ''}`} />
+        </button>
+      </div>
+      {err && <p className="text-xs font-bold text-danger" role="status">{err}</p>}
+    </Card>
+  )
+}
