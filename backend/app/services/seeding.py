@@ -40,7 +40,10 @@ def load_seed() -> None:
     try:
         from .. import seed  # Tanishka's module
         seed.load()
-        return
+        with Session(engine) as s:
+            if s.exec(select(Person)).first():
+                return  # seed really wrote people into our tables
+        print("[seed] seed.load() wrote nothing to the database, using built-in minimal data")
     except ImportError:
         pass
     except Exception as e:
