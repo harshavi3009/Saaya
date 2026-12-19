@@ -1,0 +1,137 @@
+"""AI client with fallback chain: DeepSeek -> Gemini -> NVIDIA.
+
+Provides:
+- chat(messages, json_mode=True) -> (text, provider)
+- vision(image_bytes, prompt) -> (text, provider)  # uses vision-capable fallbacks
+"""
+import os
+import json
+import httpx
+from typing import List, Dict, Tuple, Optional
+from dotenv import load_dotenv
+
+from ..db import BACKEND_DIR
+
+load_dotenv(BACKEND_DIR / ".env")
+
+TIMEOUT = float(os.getenv("AI_TIMEOUT_SECONDS", "20"))
+
+# Provider configs from env
+PROVIDERS_TEXT = [
+    {
+        "name": "deepseek",
+        "base_url": os.getenv("AI_PRIMARY_BASE_URL", "https://api.deepseek.com"),
+        "key": os.getenv("AI_PRIMARY_KEY"),
+        "model": os.getenv("AI_PRIMARY_MODEL", "deepseek-chat"),
+    },
+    {
+        "name": "gemini",
+        "base_url": os.getenv("AI_FALLBACK1_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai/"),
+        "key": os.getenv("AI_FALLBACK1_KEY"),
+        "model": os.getenv("AI_FALLBACK1_MODEL"),
+    },
+    {
+        "name": "nvidia",
+        "base_url": os.getenv("AI_FALLBACK2_BASE_URL", "https://integrate.api.nvidia.com/v1"),
+        "key": os.getenv("AI_FALLBACK2_KEY"),
+        "model": os.getenv("AI_FALLBACK2_MODEL"),
+    },
+]
+
+PROVIDERS_VISION = [
+    {
+        "name": "gemini",
+        "base_url": os.getenv("AI_FALLBACK1_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai/"),
+        "key": os.getenv("AI_FALLBACK1_KEY"),
+        "model": os.getenv("AI_FALLBACK1_VISION_MODEL"),
+    },
+    {
+        "name": "nvidia",
+        "base_url": os.getenv("AI_FALLBACK2_BASE_URL", "https://integrate.api.nvidia.com/v1"),
+        "key": os.getenv("AI_FALLBACK2_KEY"),
+        "model": os.getenv("AI_FALLBACK2_VISION_MODEL"),
+    },
+]
+
+
+def _post_chat(base_url: str, key: str, model: str, messages: List[Dict], json_mode: bool) -> str:
+    """Call OpenAI-compatible chat completions endpoint."""
+    headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
+    payload = {
+        "model": model,
+        "messages": messages,
+        "temperature": 0.1,
+    }
+    if json_mode:
+        payload["response_format"] = {"type": "json_object"}
+
+    with httpx.Client(timeout=TIMEOUT) as client:
+        resp = client.post(f"{base_url}chat/completions", headers=headers, json=payload)
+        resp.raise_for_status()
+        data = resp.json()
+        return data["choices"][0]["message"]["content"]
+
+
+def _post_vision(base_url: str, key: str, model: str, image_bytes: bytes, prompt: str) -> str:
+    """Call OpenAI-compatible vision endpoint with image."""
+    import base64
+    b64 = base64.b64encode(image_bytes).decode("utf-8")
+    headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
+    payload = {
+        "model": model,
+        "messages": [
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": prompt},
+                    {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}},
+                ],
+            }
+        ],
+        "temperature": 0.1,
+        "max_tokens": 2000,
+    }
+
+    with httpx.Client(timeout=TIMEOUT) as client:
+        resp = client.post(f"{base_url}chat/completions", headers=headers, json=payload)
+        resp.raise_for_status()
+        data = resp.json()
+        return data["choices"][0]["message"]["content"]
+
+
+def chat(messages: List[Dict], json_mode: bool = True) -> Tuple[str, str]:
+    """
+    Try providers in order: DeepSeek -> Gemini -> NVIDIA.
+    Returns (text, provider_name).
+    Raises if all providers fail (caller should handle fallback to cache).
+    """
+    last_error = None
+    for p in PROVIDERS_TEXT:
+        if not p["key"] or not p["model"]:
+            continue
+        try:
+            text = _post_chat(p["base_url"], p["key"], p["model"], messages, json_mode)
+            return text, p["name"]
+        except Exception as e:
+            last_error = e
+            continue
+    raise RuntimeError(f"All text providers failed. Last error: {last_error}")
+
+
+def vision(image_bytes: bytes, prompt: str) -> Tuple[str, str]:
+    """
+    Try vision providers in order: Gemini -> NVIDIA.
+    Returns (text, provider_name).
+    Raises if all providers fail.
+    """
+    last_error = None
+    for p in PROVIDERS_VISION:
+        if not p["key"] or not p["model"]:
+            continue
+        try:
+            text = _post_vision(p["base_url"], p["key"], p["model"], image_bytes, prompt)
+            return text, p["name"]
+        except Exception as e:
+            last_error = e
+            continue
+    raise RuntimeError(f"All vision providers failed. Last error: {last_error}")
