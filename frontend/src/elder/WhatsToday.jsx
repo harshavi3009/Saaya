@@ -1,176 +1,71 @@
 import React from 'react'
+import { Glyph } from '../shared/ui'
 
-const KIND_ICONS = {
-  medicine: '💊',
-  meal: '🍽️',
-  walk: '🚶',
-  check: '🩺',
-  appointment: '🏥',
-  chore: '🧹',
-  bill: '💰',
-  other: '📋',
-}
-
+const KIND_ICONS = { medicine: 'pill', meal: 'bowl', walk: 'steps', check: 'heartbeat', appointment: 'calendar', chore: 'sparkle', bill: 'receipt', other: 'pin' }
+const KIND_BG = { medicine: 'bg-lilac', meal: 'bg-mint', walk: 'bg-sky', check: 'bg-rose', appointment: 'bg-sky', chore: 'bg-sun', bill: 'bg-sun', other: 'bg-lilac' }
 const STATUS_LABELS = {
-  en: {
-    pending: 'Pending',
-    reminding: 'Reminding...',
-    done: 'Done ✓',
-    missed: 'Missed',
-    cancelled: 'Cancelled',
-  },
-  hi: {
-    pending: 'बाकी',
-    reminding: 'याद दिला रहे हैं...',
-    done: 'पूरा ✓',
-    missed: 'छूट गया',
-    cancelled: 'रद्द',
-  },
+  en: { pending: 'Coming up', reminding: 'Time now', done: 'Done', missed: 'Missed', cancelled: 'Cancelled' },
+  hi: { pending: 'बाकी', reminding: 'अभी समय है', done: 'पूरा', missed: 'छूट गया', cancelled: 'रद्द' },
 }
+const fmt = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 
-const KIND_LABELS = {
-  en: {
-    medicine: 'Medicine',
-    meal: 'Meal',
-    walk: 'Walk',
-    check: 'Check-up',
-    appointment: 'Appointment',
-    chore: 'Chore',
-    bill: 'Bill',
-    other: 'Task',
-  },
-  hi: {
-    medicine: 'दवा',
-    meal: 'भोजन',
-    walk: 'सैर',
-    check: 'जांच',
-    appointment: 'अपॉइंटमेंट',
-    chore: 'काम',
-    bill: 'बिल',
-    other: 'काम',
-  },
-}
-
-export default function WhatsToday({ tasks, lang, onClose, onSpeak }) {
-  const labels = KIND_LABELS[lang]
-  const statusLabels = STATUS_LABELS[lang]
-
-  // (reading aloud happens once when the list is opened, in ElderPage; "Read Aloud Again" repeats it)
-
-  const pendingTasks = tasks.filter(t => t.status === 'pending' || t.status === 'reminding')
-  const doneTasks = tasks.filter(t => t.status === 'done')
-  const missedTasks = tasks.filter(t => t.status === 'missed')
-
-  const getStatusColor = (status) => {
-    switch (status) {
-      case 'done': return 'bg-green-100 text-green-800'
-      case 'reminding': return 'bg-amber-100 text-amber-800'
-      case 'missed': return 'bg-red-100 text-red-800'
-      case 'cancelled': return 'bg-gray-100 text-gray-600'
-      default: return 'bg-lilac-soft text-ink'
-    }
-  }
-
-  const formatTime = (isoString) => {
-    return new Date(isoString).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-  }
-
+// Today's list. Every open task has a round tick button Ma can press once she has done it (medicine especially).
+export default function WhatsToday({ tasks, lang, onClose, onSpeak, onDone }) {
+  const sl = STATUS_LABELS[lang]
+  const count = (st) => tasks.filter((t) => t.status === st).length
+  const open = (t) => t.status === 'pending' || t.status === 'reminding'
+  const stats = [
+    [lang === 'hi' ? 'पूरे' : 'Done', count('done'), 'bg-mint'],
+    [lang === 'hi' ? 'बाकी' : 'To do', tasks.filter(open).length, 'bg-lilac'],
+    [lang === 'hi' ? 'छूटे' : 'Missed', count('missed'), 'bg-rose'],
+  ]
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
-      <div className="bg-white rounded-2xl max-w-md w-full max-h-[85vh] flex flex-col shadow-xl">
-        {/* Header */}
-        <div className="p-4 border-b border-line flex items-center justify-between sticky top-0 bg-white rounded-t-2xl">
-          <h2 className="text-xl font-semibold text-ink">
-            {lang === 'hi' ? 'आज के काम' : "Today's Tasks"}
-          </h2>
-          <button
-            onClick={onClose}
-            className="p-2 rounded-lg text-muted hover:bg-lilac-soft transition-colors"
-            aria-label={lang === 'hi' ? 'बंद करें' : 'Close'}
-          >
-            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-            </svg>
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm" onClick={onClose}>
+      <div className="bg-surface border border-line rounded-t-[2.5rem] sm:rounded-[2.5rem] max-w-lg w-full max-h-[90vh] flex flex-col animate-slide-up" onClick={(e) => e.stopPropagation()}>
+        <div className="p-5 flex items-center justify-between">
+          <h2 className="text-3xl font-extrabold">{lang === 'hi' ? 'आज के काम' : "Today's tasks"}</h2>
+          <button onClick={onClose} aria-label={lang === 'hi' ? 'बंद करें' : 'Close'} className="press w-14 h-14 rounded-full bg-fg/10 text-fg flex items-center justify-center">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
           </button>
         </div>
 
-        {/* Summary */}
-        <div className="px-4 py-3 bg-page border-b border-line flex gap-4 text-sm">
-          <div className="flex-1 text-center p-2 bg-green-100 rounded-xl">
-            <p className="font-semibold text-green-800">{doneTasks.length}</p>
-            <p className="text-green-600">{lang === 'hi' ? 'पूरे' : 'Done'}</p>
-          </div>
-          <div className="flex-1 text-center p-2 bg-lilac-soft rounded-xl">
-            <p className="font-semibold text-ink">{pendingTasks.length}</p>
-            <p className="text-muted">{lang === 'hi' ? 'बाकी' : 'Pending'}</p>
-          </div>
-          <div className="flex-1 text-center p-2 bg-red-100 rounded-xl">
-            <p className="font-semibold text-red-800">{missedTasks.length}</p>
-            <p className="text-red-600">{lang === 'hi' ? 'छूटे' : 'Missed'}</p>
-          </div>
-        </div>
-
-        {/* Task List */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-3">
-          {tasks.length === 0 ? (
-            <div className="text-center py-12 text-muted">
-              <p className="text-lg">{lang === 'hi' ? 'आज कोई काम नहीं है' : 'No tasks today'}</p>
+        <div className="px-5 grid grid-cols-3 gap-2.5">
+          {stats.map(([l, n, c]) => (
+            <div key={l} className={`${c} text-ink rounded-3xl py-3 text-center`}>
+              <div className="font-display text-3xl font-extrabold leading-none">{n}</div>
+              <div className="text-xs font-extrabold tracking-wider mt-1 text-ink/65">{l.toUpperCase()}</div>
             </div>
-          ) : (
-            tasks.map((task) => (
-              <div
-                key={task.id}
-                className={`p-4 rounded-xl border-2 transition-all ${
-                  task.status === 'reminding' ? 'border-amber-400 animate-pulse-ring bg-amber-50' :
-                  task.status === 'done' ? 'border-green-300 bg-green-50' :
-                  task.status === 'missed' ? 'border-red-300 bg-red-50' :
-                  'border-line'
-                }`}
-              >
-                <div className="flex items-start gap-3">
-                  <span className="text-2xl mt-1" aria-hidden="true">
-                    {KIND_ICONS[task.kind]}
-                  </span>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between gap-2 mb-1">
-                      <p className="font-medium text-ink truncate">{task.title}</p>
-                      <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${getStatusColor(task.status)}`}>
-                        {statusLabels[task.status] || task.status}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-4 text-sm text-muted">
-                      <span className="flex items-center gap-1">
-                        <span>{KIND_ICONS[task.kind]}</span>
-                        {labels[task.kind] || labels.other}
-                      </span>
-                      <span className="flex items-center gap-1">
-                        <span>⏰</span>
-                        {formatTime(task.due_at)}
-                      </span>
-                    </div>
-                    {task.notes && (
-                      <p className="mt-2 text-sm text-ink flex items-center gap-1">
-                        <span>📝</span>
-                        {task.notes}
-                      </p>
-                    )}
-                  </div>
-                </div>
-              </div>
-            ))
-          )}
+          ))}
         </div>
 
-        {/* Footer */}
-        <div className="p-4 border-t border-line bg-page rounded-b-2xl">
-          <button
-            onClick={onSpeak}
-            className="w-full py-3 px-4 bg-ink text-white rounded-xl font-medium text-base flex items-center justify-center gap-2"
-          >
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1zm10.414-11H20a1 1 0 001-1v-4a1 1 0 00-1-1h-4a1 1 0 00-1 1v4a1 1 0 001 1z" />
-            </svg>
-            {lang === 'hi' ? 'फिर से पढ़ें' : 'Read Aloud Again'}
+        <div className="flex-1 overflow-y-auto p-5 flex flex-col gap-3">
+          {tasks.length === 0 ? (
+            <p className="text-center py-12 text-muted text-xl">{lang === 'hi' ? 'आज कोई काम नहीं है' : 'No tasks today'}</p>
+          ) : tasks.map((task) => {
+            const done = task.status === 'done'
+            return (
+              <div key={task.id} className={`flex items-center gap-4 rounded-3xl p-4 border-2 ${task.status === 'reminding' ? 'border-sun animate-pulse-ring bg-sun-soft' : done ? 'border-transparent bg-mint-soft' : task.status === 'missed' ? 'border-transparent bg-rose-soft' : 'border-line bg-surface-2'}`}>
+                <span className={`w-14 h-14 rounded-2xl ${KIND_BG[task.kind] || 'bg-lilac'} text-ink flex items-center justify-center shrink-0`}><Glyph name={KIND_ICONS[task.kind] || 'pin'} size={30} /></span>
+                <div className="flex-1 min-w-0">
+                  <p className={`text-2xl font-bold leading-tight ${done ? 'line-through opacity-70' : ''}`}>{task.title}</p>
+                  <p className="text-lg text-muted font-semibold">{fmt(task.due_at)} · {sl[task.status] || task.status}</p>
+                </div>
+                {open(task) && onDone && (
+                  <button onClick={() => onDone(task.id)} aria-label={lang === 'hi' ? 'पूरा किया' : 'Mark done'}
+                    className="press w-16 h-16 rounded-full border-4 border-fg/40 text-transparent hover:text-fg/40 flex items-center justify-center shrink-0 focus:outline-none focus:ring-4 focus:ring-accent">
+                    <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+                  </button>
+                )}
+                {done && <span className="w-16 h-16 rounded-full bg-ok/90 text-ink flex items-center justify-center shrink-0 bg-mint"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></span>}
+              </div>
+            )
+          })}
+        </div>
+
+        <div className="p-5">
+          <button onClick={onSpeak} className="press w-full min-h-16 rounded-full bg-accent text-ink text-xl font-extrabold flex items-center justify-center gap-3">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4 4 0 010 6M18 6.5a8 8 0 010 11" /></svg>
+            {lang === 'hi' ? 'फिर से पढ़ें' : 'Read aloud again'}
           </button>
         </div>
       </div>

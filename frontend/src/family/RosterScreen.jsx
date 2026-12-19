@@ -26,7 +26,7 @@ export default function RosterScreen() {
 
   if (error && !shifts) return <ErrorState title="Can't load the roster" hint={error} onRetry={load} />
   if (!shifts) return <Spinner />
-  if (shifts.length === 0) return <EmptyState icon="📅" title="No shifts this week" hint="The roster is empty. Ask Rishi to load the seed data." />
+  if (shifts.length === 0) return <EmptyState icon="calendar" title="No shifts this week" hint="The roster is empty. Ask Rishi to load the seed data." />
   const shiftOf = (id) => shifts.find((s) => s.id === id)
   const openFor = (id) => swaps.find((w) => w.shift_id === id)
   const days = [...new Set(shifts.map((s) => s.start.slice(0, 10)))].sort()
@@ -42,11 +42,11 @@ export default function RosterScreen() {
           {swaps.map((w, i) => {
             const s = shiftOf(w.shift_id)
             return (
-              <Card key={w.id} tone="ink" i={i} className="flex items-center gap-3">
+              <Card key={w.id} tone="lime" i={i} className="flex items-center gap-3">
                 <Avatar id={w.from_id} size={46} />
                 <div className="flex-1 min-w-0">
                   <div className="font-extrabold">{nameOf(w.from_id)} needs cover</div>
-                  {s && <div className="text-sm text-white/70 font-semibold">{fmtDay(s.start)} · {s.label}</div>}
+                  {s && <div className="text-sm text-ink font-bold">{fmtDay(s.start)} · {s.label}</div>}
                 </div>
                 {w.from_id === me
                   ? <Badge tone="glass">Your request</Badge>

@@ -1,5 +1,7 @@
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
-import { AlertBanner, BellIcon, BottomNav, ChatIcon, ErrorBoundary, GridIcon, HomeIcon, UsersIcon } from '../shared/ui'
+import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
+import { AlertBanner, Ambient, Avatar, BellIcon, BottomNav, ChatIcon, ErrorBoundary, GridIcon, HomeIcon, ThemeToggle, UsersIcon, Wordmark } from '../shared/ui'
+import useNight from '../shared/useNight.js'
+import { nameOf } from './util.js'
 import { getPerson } from '../shared/person.js'
 import { FamilyProvider, useFamily } from './FamilyContext.jsx'
 import TodayScreen from './TodayScreen.jsx'
@@ -12,7 +14,8 @@ import InsightsScreen from './InsightsScreen.jsx'
 import CircleScreen from './CircleScreen.jsx'
 
 function Shell() {
-  const { alert, dismissAlert, unseen, online } = useFamily()
+  useNight()
+  const { me, alert, dismissAlert, unseen, online } = useFamily()
   const { pathname } = useLocation()
   const nav = [
     { to: '/family/today', label: 'Today', Icon: HomeIcon },
@@ -21,29 +24,52 @@ function Shell() {
     { to: '/family/ask', label: 'Ask', Icon: ChatIcon },
     { to: '/family/more', label: 'More', Icon: GridIcon },
   ]
+  const wide = pathname.endsWith('/today')
   return (
-    <div className="max-w-md mx-auto min-h-screen pb-28">
-      <div className="sticky top-0 z-40">
-        {!online && <div className="bg-ink text-white text-center text-sm font-semibold py-1.5">Can't reach the server. Retrying…</div>}
-        <AlertBanner alert={alert} onDismiss={dismissAlert} />
-      </div>
-      <ErrorBoundary key={pathname}>
-        {/* key = route, so every screen replays its entrance animation */}
-        <div key={pathname}>
-          <Routes>
-            <Route index element={<Navigate to="today" replace />} />
-            <Route path="today" element={<TodayScreen />} />
-            <Route path="roster" element={<RosterScreen />} />
-            <Route path="alerts" element={<AlertsScreen />} />
-            <Route path="add" element={<AddTaskScreen />} />
-            <Route path="ask" element={<AskScreen />} />
-            <Route path="insights" element={<InsightsScreen />} />
-            <Route path="circle" element={<CircleScreen />} />
-            <Route path="more" element={<MoreScreen />} />
-          </Routes>
+    <div className="min-h-screen lg:grid lg:grid-cols-[17rem_minmax(0,1fr)]">
+      <Ambient />
+      {/* desktop sidebar */}
+      <aside className="hidden lg:flex flex-col gap-8 sticky top-0 h-screen p-6 border-r border-line bg-surface/40 backdrop-blur">
+        <Wordmark size={34} />
+        <nav className="flex flex-col gap-1.5">
+          {nav.map(({ to, label, Icon, badge }) => (
+            <NavLink key={to} to={to} className={({ isActive }) => `press flex items-center gap-3 rounded-2xl px-4 py-3 font-bold transition-colors ${isActive ? 'bg-accent text-ink' : 'text-fg-soft hover:bg-fg/5'}`}>
+              <Icon size={22} /><span className="flex-1">{label}</span>
+              {badge > 0 && <span className="bg-rose text-ink rounded-full text-xs font-extrabold min-w-5 h-5 px-1.5 flex items-center justify-center">{badge}</span>}
+            </NavLink>
+          ))}
+        </nav>
+        <div className="mt-auto flex items-center gap-3 rounded-3xl bg-surface border border-line p-3">
+          <Avatar id={me} size={44} />
+          <div className="flex-1 min-w-0"><div className="text-[10px] font-extrabold tracking-widest text-muted">SIGNED IN</div><div className="font-extrabold truncate">{nameOf(me)}</div></div>
+          <ThemeToggle className="!w-10 !h-10" />
         </div>
-      </ErrorBoundary>
-      <BottomNav items={nav} />
+      </aside>
+
+      <div className={`w-full mx-auto min-h-screen pb-32 lg:pb-12 ${wide ? 'max-w-md lg:max-w-5xl' : 'max-w-md lg:max-w-2xl'}`}>
+        <div className="sticky top-0 z-40">
+          {!online && <div className="bg-solid text-on-solid text-center text-sm font-semibold py-1.5">Can't reach the server. Retrying…</div>}
+          <AlertBanner alert={alert} onDismiss={dismissAlert} />
+        </div>
+        <div className="lg:hidden px-5 pt-5"><Wordmark size={24} /></div>
+        <ErrorBoundary key={pathname}>
+          {/* key = route, so every screen replays its entrance animation */}
+          <div key={pathname}>
+            <Routes>
+              <Route index element={<Navigate to="today" replace />} />
+              <Route path="today" element={<TodayScreen />} />
+              <Route path="roster" element={<RosterScreen />} />
+              <Route path="alerts" element={<AlertsScreen />} />
+              <Route path="add" element={<AddTaskScreen />} />
+              <Route path="ask" element={<AskScreen />} />
+              <Route path="insights" element={<InsightsScreen />} />
+              <Route path="circle" element={<CircleScreen />} />
+              <Route path="more" element={<MoreScreen />} />
+            </Routes>
+          </div>
+        </ErrorBoundary>
+        <BottomNav items={nav} />
+      </div>
     </div>
   )
 }
