@@ -33,18 +33,25 @@ __all__ = [
 
 
 def warm_cache(session: "Session") -> None:
-    """Pre-populate AI cache for every demo step so answers work with Wi-Fi off.
+    """Pre-populate AI cache for today's demo steps so answers work with Wi-Fi off.
 
     Calls each AI function once while the network is up, storing the result in
     the in-memory cache. During the demo (Wi-Fi off), every function reads from
     cache instead of calling a provider. Never raises.
     """
+    from datetime import datetime, date, timedelta
     from sqlmodel import select
     from ..models import Shift
 
-    # --- Warm handover cache for every shift ---
+    today = date.today()
+    today_start = datetime.combine(today, datetime.min.time()).isoformat()
+    today_end = datetime.combine(today + timedelta(days=1), datetime.min.time()).isoformat()
+
+    # --- Warm handover cache for today's shifts only ---
     try:
-        shifts = session.exec(select(Shift)).all()
+        shifts = session.exec(select(Shift).where(
+            Shift.start >= today_start, Shift.start < today_end
+        )).all()
         for shift in shifts:
             try:
                 write_handover(session, shift.id)

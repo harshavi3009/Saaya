@@ -112,7 +112,11 @@ def _pick(session: Session, question: str):
 
 
 def ask(session: Session, question: str, asked_by: str) -> Dict[str, Any]:
-    """{"answer", "source_event_ids", "confidence", "provider"}. Never raises."""
+    """{"answer", "source_event_ids", "confidence", "provider"}. Never raises.
+
+    AI-first order per AGENTS.md: try the model, use recall() only as a
+    last-good cache when all providers fail, then plain-Python fallback.
+    """
     try:
         lines, valid_ids, (start, end) = _pick(session, question)
     except Exception as e:
@@ -123,11 +127,9 @@ def ask(session: Session, question: str, asked_by: str) -> Dict[str, Any]:
         return {"answer": f"{DONT_KNOW} Nothing about that between {start:%d %b} and {end:%d %b}.",
                 "source_event_ids": [], "confidence": "low", "provider": "fallback"}
 
-    # Cache check: reuse last good AI answer for this exact question + events
+    # Cache key: exact question + exact set of relevant event ids.
+    # If a new event arrives (e.g. Ma taps Done), the key changes -> cache miss -> fresh AI call.
     key = f"ask:{question}:{','.join(str(i) for i in sorted(valid_ids))}"
-    cached = recall(key)
-    if cached:
-        return cached
 
     try:
         data, provider = ask_json([
@@ -150,12 +152,15 @@ def ask(session: Session, question: str, asked_by: str) -> Dict[str, Any]:
         confidence = "high" if str(data.get("confidence")).lower() == "high" and ids else "low"
         result = {"answer": str(data["answer"]).strip(), "source_event_ids": ids, "confidence": confidence,
                 "provider": provider}
-        remember(key, result)
+        remember(key, result)   # save last good AI answer for offline reuse
         return result
     except Exception as e:
         print(f"[ai] ask falls back: {e}")
+        # AI unavailable: reuse last good AI answer for this exact key (offline safety net)
+        cached = recall(key)
+        if cached:
+            return cached
         shown = lines[-5:]
-        fallback = {"answer": "AI is unavailable. Matching log entries: " + "; ".join(l.split(" ", 1)[1] for l in shown),
+        return {"answer": "AI is unavailable. Matching log entries: " + "; ".join(l.split(" ", 1)[1] for l in shown),
                 "source_event_ids": [int(l.split(" ", 1)[0][1:]) for l in shown],
                 "confidence": "low", "provider": "fallback"}
-        return fallback
