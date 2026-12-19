@@ -10,7 +10,7 @@ from typing import Any, Dict, List
 from sqlmodel import Session, select
 
 from ..models import Event, Task
-from .util import RULES, ask_json, first_name, people_names
+from .util import RULES, ask_json, first_name, people_names, recall, remember
 
 MAX_EVENTS = 40
 DONT_KNOW = "I don't know from the log."
@@ -122,6 +122,13 @@ def ask(session: Session, question: str, asked_by: str) -> Dict[str, Any]:
     if not lines:
         return {"answer": f"{DONT_KNOW} Nothing about that between {start:%d %b} and {end:%d %b}.",
                 "source_event_ids": [], "confidence": "low", "provider": "fallback"}
+
+    # Cache check: reuse last good AI answer for this exact question + events
+    key = f"ask:{question}:{','.join(str(i) for i in sorted(valid_ids))}"
+    cached = recall(key)
+    if cached:
+        return cached
+
     try:
         data, provider = ask_json([
             {"role": "system", "content": "You are Saaya. Answer a family member's question about their elder, Ma, "
@@ -141,11 +148,14 @@ def ask(session: Session, question: str, asked_by: str) -> Dict[str, Any]:
             except (TypeError, ValueError):
                 pass
         confidence = "high" if str(data.get("confidence")).lower() == "high" and ids else "low"
-        return {"answer": str(data["answer"]).strip(), "source_event_ids": ids, "confidence": confidence,
+        result = {"answer": str(data["answer"]).strip(), "source_event_ids": ids, "confidence": confidence,
                 "provider": provider}
+        remember(key, result)
+        return result
     except Exception as e:
         print(f"[ai] ask falls back: {e}")
         shown = lines[-5:]
-        return {"answer": "AI is unavailable. Matching log entries: " + "; ".join(l.split(" ", 1)[1] for l in shown),
+        fallback = {"answer": "AI is unavailable. Matching log entries: " + "; ".join(l.split(" ", 1)[1] for l in shown),
                 "source_event_ids": [int(l.split(" ", 1)[0][1:]) for l in shown],
                 "confidence": "low", "provider": "fallback"}
+        return fallback

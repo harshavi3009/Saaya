@@ -8,7 +8,7 @@ import re
 from datetime import datetime, timedelta
 from typing import Any, Dict, Optional
 
-from .util import RULES, ask_json, clean_draft, guess_kind, people_names, person_id
+from .util import RULES, ask_json, clean_draft, guess_kind, people_names, person_id, recall, remember
 
 
 def _on_duty(session) -> Optional[str]:
@@ -28,6 +28,12 @@ def voice_to_task(text: str, by: str, session=None) -> Dict[str, Any]:
     now = datetime.now().replace(microsecond=0)
     default_due = _parse_when(text, now)
 
+    # Cache check: reuse last good AI answer for this exact voice text + on-duty person
+    key = f"voice:{by}:{text}"
+    cached = recall(key)
+    if cached:
+        return cached
+
     try:
         names = ", ".join(f"{pid} = {name}" for pid, name in people.items()) or "unknown"
         data, provider = ask_json([
@@ -46,7 +52,9 @@ def voice_to_task(text: str, by: str, session=None) -> Dict[str, Any]:
                 "confidence: high if the note is clear, else low. why: the words that support it.")},
         ], check=lambda d: d["draft"]["title"])
         draft = clean_draft(data.get("draft"), default_due, default_assignee, people, text)
-        return {"draft": draft, "provider": provider}
+        result = {"draft": draft, "provider": provider}
+        remember(key, result)
+        return result
     except Exception as e:
         print(f"[ai] voice-task falls back: {e}")
         return {"draft": _fallback_draft(text, by, default_assignee, default_due, people), "provider": "fallback"}
