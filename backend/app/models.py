@@ -74,6 +74,25 @@ class Event(SQLModel, table=True):
     data: dict = Field(default_factory=dict, sa_column=Column(JSON))
 
 
+class DoctorLink(SQLModel, table=True):
+    """A time-limited doctor link. Only a hash of the token is stored. Kept on demo reset."""
+    token_hash: str = Field(primary_key=True)
+    elder_id: str
+    created_by: str
+    created_at: str
+    expires_at: str
+
+
+class AuditLog(SQLModel, table=True):
+    """Security log (sign-ins, emergency card / doctor link views...). Separate from the care log. Kept on demo reset."""
+    id: Optional[int] = Field(default=None, primary_key=True)
+    at: str
+    action: str            # auth.login | auth.login_failed | auth.logout | emergency.viewed | doctor_link.created | ...
+    actor_id: Optional[str] = None
+    ip: Optional[str] = None
+    detail: str = ""
+
+
 class AuthSession(SQLModel, table=True):
     """A signed-in phone. Only a hash of the token is stored. Kept on demo reset."""
     token_hash: str = Field(primary_key=True)

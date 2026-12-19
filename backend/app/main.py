@@ -1,5 +1,6 @@
 """Saaya backend entry. Run:  uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"""
 import asyncio
+import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
@@ -26,7 +27,14 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Saaya API", lifespan=lifespan)
 app.add_middleware(auth.AuthMiddleware)  # sign-in check for every /api request (see app/auth.py)
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+# Browsers may only call the API from this laptop, the hotspot / home network, or origins in CORS_ORIGINS.
+# (The web app and the public link go through Vite's proxy, so they are same-origin; the Flutter app isn't a browser.)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[o.strip() for o in os.getenv("CORS_ORIGINS", "").split(",") if o.strip()],
+    allow_origin_regex=r"https?://(localhost|127\.0\.0\.1|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?",
+    allow_methods=["*"], allow_headers=["*"],
+)
 for r in (auth, core, tasks_extra, roster, handovers, band, ai, demo, public):
     app.include_router(r.router)
 

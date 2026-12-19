@@ -12,7 +12,7 @@ const localIso = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).to
 
 // Menu: Insights, Circle, switch person, demo buttons.
 export default function MoreScreen() {
-  const { me } = useFamily()
+  const { me, role } = useFamily()
   const nav = useNavigate()
   const [note, setNote] = useState('')
   const run = (label, fn) => async () => {
@@ -35,7 +35,7 @@ export default function MoreScreen() {
       if (!open) throw new Error('no pending task for Ma today')
       await api.demoDueNow(open.id)
     }],
-    ['🆘', 'SOS', () => api.sos('ma')],
+    ['🆘', 'SOS', () => api.sos(me)],
     ['🔚', 'End shift', () => api.demoEndShift()],
     ['♻️', 'Reset', () => api.demoReset().then(() => location.reload())],
   ]
@@ -63,6 +63,41 @@ export default function MoreScreen() {
         </div>
         {note && <p className="text-sm font-bold text-ink-soft animate-fade-up" role="status">{note}</p>}
       </section>
+      {(role === 'lead' || role === 'caregiver') && <SecurityLog />}
     </div>
+  )
+}
+
+// Security log: who signed in, wrong PINs, emergency card / doctor link views (family only).
+const ACTION = {
+  'auth.login': 'signed in', 'auth.login_failed': 'wrong PIN', 'auth.logout': 'signed out',
+  'emergency.viewed': 'Emergency card opened', 'doctor_link.created': 'made a doctor link',
+  'doctor_link.viewed': 'Doctor link opened', 'doctor_link.invalid': 'Unknown doctor link tried',
+}
+function SecurityLog() {
+  const [rows, setRows] = useState(null)
+  const [err, setErr] = useState('')
+  const load = () => api.auditLog(30).then(setRows).catch((e) => setErr(e.message))
+  return (
+    <section className="flex flex-col gap-3">
+      <div className="flex items-center justify-between">
+        <h2 className="text-xl font-black">Security log</h2>
+        <button className="press bg-lilac-soft font-extrabold rounded-full px-4 min-h-10 text-sm" onClick={load}>{rows ? 'Refresh' : 'Show'}</button>
+      </div>
+      {err && <p className="text-sm font-bold text-danger">{err}</p>}
+      {rows && (rows.length === 0 ? <p className="text-sm font-bold text-muted">Nothing yet.</p> : (
+        <ul className="bg-white rounded-3xl divide-y divide-line">
+          {rows.map((r) => (
+            <li key={r.id} className="px-4 py-3 text-sm">
+              <div className="font-extrabold">
+                {r.actor_id ? `${nameOf(r.actor_id) || r.actor_id} ` : ''}{ACTION[r.action] || r.action}
+                {r.action === 'auth.login_failed' && <span className="text-danger"> !</span>}
+              </div>
+              <div className="text-muted font-semibold">{r.at.replace('T', ' ').slice(0, 16)}{r.ip ? ` · ${r.ip}` : ''}{r.detail ? ` · ${r.detail}` : ''}</div>
+            </li>
+          ))}
+        </ul>
+      ))}
+    </section>
   )
 }

@@ -12,6 +12,10 @@ How it works (no extra libraries):
     * "who did it" fields in the JSON body (by, asked_by, created_by, from_id) must be the signed-in
       person; if missing they are filled in. So nobody can act as someone else.
     * roles: Ma (elder) only reaches Elder Mode endpoints; helpers can't use demo buttons or doctor links.
+    * limits: request body max 64 KB (photos 9 MB), any text field max 2000 characters,
+      AI endpoints max 20 requests per minute per person, doctor links max 5 per hour per person.
+- Security log (AuditLog table, GET /api/auth/audit for family): sign-ins, wrong PINs, sign-outs,
+  emergency card views, doctor links made and opened. Write to it with audit(...).
 - Handlers read the signed-in person with  me(request)  (a Person id string).
 """
 import hashlib
@@ -29,7 +33,7 @@ from pydantic import BaseModel
 from sqlmodel import Session, select
 
 from .db import engine
-from .models import AuthSession, Person
+from .models import AuditLog, AuthSession, Person
 
 TOKEN_DAYS = 30            # a phone stays signed in for 30 days (Ma shouldn't have to type a PIN daily)
 MAX_FAILS, LOCK_SECONDS = 5, 60
@@ -63,11 +67,68 @@ ELDER_ALLOWED = [
 ]
 HELPER_BLOCKED = [
     ("*", re.compile(r"^/api/demo/")),
+    ("GET", re.compile(r"^/api/auth/audit$")),
     ("POST", re.compile(r"^/api/doctor-links$")),
     ("PATCH", re.compile(r"^/api/tasks/\d+$")),
 ]
 
 _fails: dict = {}  # person_id -> (count, locked_until)
+
+MAX_BODY = 64 * 1024                 # JSON and other bodies
+MAX_UPLOAD = 9 * 1024 * 1024         # /api/ai/read-photo (8 MB photo + form overhead)
+MAX_TEXT = 2000                      # any single text field in a JSON body
+# (method, path, limit, per seconds): counted per signed-in person
+RATE_LIMITS = [
+    ("*", re.compile(r"^/api/ai/"), 20, 60),
+    ("POST", re.compile(r"^/api/doctor-links$"), 5, 3600),
+]
+_hits: dict = {}  # (person_id, rule index) -> [timestamps]
+
+
+def _rate_ok(person_id: str, method: str, path: str) -> Optional[str]:
+    """None if allowed, else a message saying when to try again."""
+    now = time.time()
+    for i, (m, rx, limit, per) in enumerate(RATE_LIMITS):
+        if (m == "*" or m == method) and rx.match(path):
+            hits = [t for t in _hits.get((person_id, i), []) if t > now - per]
+            if len(hits) >= limit:
+                _hits[(person_id, i)] = hits
+                return f"Too many requests. Try again in {int(hits[0] + per - now) + 1} s."
+            hits.append(now)
+            _hits[(person_id, i)] = hits
+    return None
+
+
+def _too_long(value, limit: int = MAX_TEXT) -> bool:
+    if isinstance(value, str):
+        return len(value) > limit
+    if isinstance(value, dict):
+        return any(_too_long(v, limit) for v in value.values())
+    if isinstance(value, list):
+        return any(_too_long(v, limit) for v in value)
+    return False
+
+
+# ---------------------------------------------------------------- security log
+def client_ip(request_or_scope) -> Optional[str]:
+    """Best guess at the caller's IP (Cloudflare / proxy header first, as reported)."""
+    scope = request_or_scope.scope if hasattr(request_or_scope, "scope") else request_or_scope
+    h = {k.decode().lower(): v.decode() for k, v in scope.get("headers", [])}
+    ip = h.get("cf-connecting-ip") or h.get("x-forwarded-for", "").split(",")[0].strip()
+    if not ip and scope.get("client"):
+        ip = scope["client"][0]
+    return ip or None
+
+
+def audit(action: str, actor_id: Optional[str] = None, detail: str = "", request=None) -> None:
+    """Add one line to the security log. Never raises (a log problem must not break the app)."""
+    try:
+        with Session(engine) as s:
+            s.add(AuditLog(at=_now(), action=action, actor_id=actor_id,
+                           ip=client_ip(request) if request is not None else None, detail=detail[:300]))
+            s.commit()
+    except Exception as e:  # pragma: no cover
+        print(f"[audit] could not write {action}: {e}")
 
 
 # ---------------------------------------------------------------- PINs + tokens
@@ -131,7 +192,7 @@ class LoginBody(BaseModel):
 
 
 @router.post("/login")
-def login(body: LoginBody):
+def login(body: LoginBody, request: Request):
     pid = body.person_id.strip().lower()
     count, until = _fails.get(pid, (0, 0.0))
     if until > time.time():
@@ -140,13 +201,16 @@ def login(body: LoginBody):
         person = s.get(Person, pid)
         if not person or not check_pin(pid, body.pin):
             count += 1
-            _fails[pid] = (0, time.time() + LOCK_SECONDS) if count >= MAX_FAILS else (count, 0.0)
+            locked = count >= MAX_FAILS
+            _fails[pid] = (0, time.time() + LOCK_SECONDS) if locked else (count, 0.0)
+            audit("auth.login_failed", pid[:40], f"wrong PIN #{count}" + (" -> locked 60 s" if locked else ""), request)
             raise HTTPException(401, "Wrong name or PIN")
         _fails.pop(pid, None)
         token = secrets.token_urlsafe(32)
         expires = (datetime.now() + timedelta(days=TOKEN_DAYS)).replace(microsecond=0).isoformat()
         s.add(AuthSession(token_hash=_hash(token), person_id=pid, created_at=_now(), expires_at=expires))
         s.commit()
+        audit("auth.login", pid, "", request)
         return {"token": token, "expires_at": expires,
                 "person": {"id": person.id, "name": person.name, "role": person.role}}
 
@@ -166,7 +230,16 @@ def logout(request: Request):
         if row:
             s.delete(row)
             s.commit()
+    audit("auth.logout", me(request), "", request)
     return {"ok": True}
+
+
+@router.get("/audit")
+def audit_log(limit: int = 50):
+    """GET /api/auth/audit: security log, newest first (family only; Ma and helpers get 403)."""
+    with Session(engine) as s:
+        rows = s.exec(select(AuditLog).order_by(AuditLog.id.desc()).limit(max(1, min(limit, 200)))).all()
+        return [r.model_dump() for r in rows]
 
 
 # ---------------------------------------------------------------- middleware
@@ -199,6 +272,13 @@ class AuthMiddleware:
         method, path = scope["method"], scope["path"]
         headers = {k.decode().lower(): v.decode() for k, v in scope.get("headers", [])}
 
+        max_body = MAX_UPLOAD if path == "/api/ai/read-photo" else MAX_BODY
+        try:
+            if int(headers.get("content-length") or 0) > max_body:
+                return await _send_error(send, 413, "Request too large")
+        except ValueError:
+            return await _send_error(send, 400, "Bad Content-Length")
+
         if _match(PUBLIC, method, path):
             return await self.app(scope, receive, send)
 
@@ -217,6 +297,9 @@ class AuthMiddleware:
             return await _send_error(send, 403, "Only family members can do that")
         scope.setdefault("state", {})
         scope["state"]["person_id"], scope["state"]["role"] = person.id, person.role
+        wait = _rate_ok(person.id, method, path)
+        if wait:
+            return await _send_error(send, 429, wait)
 
         # JSON body: the "who did it" fields must be me (filled in when missing)
         if method in ("POST", "PATCH", "PUT") and headers.get("content-type", "").startswith("application/json"):
@@ -226,10 +309,14 @@ class AuthMiddleware:
                 msg = await receive()
                 raw += msg.get("body", b"")
                 more = msg.get("more_body", False)
+                if len(raw) > MAX_BODY:
+                    return await _send_error(send, 413, "Request too large")
             try:
                 data = json.loads(raw or b"{}")
             except ValueError:
                 return await _send_error(send, 400, "Body is not valid JSON")
+            if _too_long(data):
+                return await _send_error(send, 422, f"Text too long (max {MAX_TEXT} characters)")
             if isinstance(data, dict):
                 for f in IDENTITY_FIELDS:
                     if data.get(f) not in (None, "") and data[f] != person.id:

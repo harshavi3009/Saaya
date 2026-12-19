@@ -88,6 +88,7 @@ export async function handle(method, path, body, query = {}) {
     return delay({ token: 'mock-token', expires_at: '2099-01-01T00:00:00', person: { id: p.id, name: p.name, role: p.role } })
   }
   if (path === '/api/auth/logout') return delay({ ok: true })
+  if (path === '/api/auth/audit') return delay([{ id: 1, at: `${dateStr(new Date())}T09:00:00`, action: 'auth.login', actor_id: 'rohan', ip: '10.42.0.5', detail: '' }])
   if (path === '/api/circle') return delay({ id: 'sharma', name: 'Sharma family', elder_id: 'ma', people })
   if (path === '/api/elder/profile')
     return delay({ elder_id: 'ma', age: 72, blood_group: 'B+', allergies: ['Penicillin'], conditions_note: 'Hypertension, thyroid',

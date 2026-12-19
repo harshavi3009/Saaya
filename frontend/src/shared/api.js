@@ -42,6 +42,7 @@ const post = (path, body, query) => request('POST', path, { body: body ?? {}, qu
 export const login = (person_id, pin) => post('/api/auth/login', { person_id, pin })
 export const logout = () => post('/api/auth/logout')
 export const whoAmI = () => get('/api/auth/me')
+export const auditLog = (limit = 30) => get('/api/auth/audit', { limit })
 
 // ----- Rishi: core -----
 export const health = () => get('/api/health')
