@@ -12,10 +12,10 @@ const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + 
 
 const people = [
   { id: 'ma', name: 'Ma', role: 'elder', phone: '' },
-  { id: 'rohan', name: 'Rohan', role: 'lead', phone: '' },
-  { id: 'priya', name: 'Priya', role: 'caregiver', phone: '' },
-  { id: 'amit', name: 'Amit', role: 'caregiver', phone: '' },
-  { id: 'meena', name: 'Meena', role: 'helper', phone: '' },
+  { id: 'rohan', name: 'Rohan', role: 'admin', phone: '' },
+  { id: 'priya', name: 'Priya', role: 'member', phone: '' },
+  { id: 'amit', name: 'Amit', role: 'member', phone: '' },
+  { id: 'meena', name: 'Meena', role: 'caretaker', phone: '' },
 ]
 
 const T = (id, title, kind, h, m, extra = {}) => ({
@@ -82,12 +82,20 @@ const find = (list, id) => list.find((x) => x.id === Number(id))
 export async function handle(method, path, body, query = {}) {
   let m
   if (path === '/api/health') return delay({ ok: true })
-  if (path === '/api/auth/login') {
-    const p = people.find((x) => x.id === body?.person_id)
-    if (!p || body?.pin !== '1234') { const e = new Error('Wrong name or PIN'); e.status = 401; throw e }
-    return delay({ token: 'mock-token', expires_at: '2099-01-01T00:00:00', person: { id: p.id, name: p.name, role: p.role } })
+  // care groups: in mock mode joining is accepted straight away (as a member)
+  if (path === '/api/groups' && method === 'POST')
+    return delay({ token: 'mock-admin', status: 'active', group: { id: 'mockgroup1', name: body.group_name, code: 'DEM-O12', band_key: 'mock-band-key' },
+      person: { id: 'rohan', name: body.your_name, role: 'admin' } })
+  if (path === '/api/groups/join')
+    return delay({ token: 'mock-member', status: 'active', group: { id: 'mockgroup1', name: 'Sharma family' },
+      person: { id: 'priya', name: body.name, role: 'member' } })
+  if (path === '/api/auth/me') {
+    const g = JSON.parse(localStorage.getItem('saaya_groups') || '[]').find((x) => x.id === localStorage.getItem('saaya_current'))
+    return delay({ status: 'active', name: g?.myName, group: { id: g?.id, name: g?.name, code: g?.person?.role === 'admin' ? 'DEM-O12' : undefined, band_key: 'mock-band-key' }, person: g?.person })
   }
   if (path === '/api/auth/logout') return delay({ ok: true })
+  if (path === '/api/groups/requests') return delay([])
+  if (path === '/api/groups/members') return delay(people.map((p) => ({ ...p, devices: 1, last_seen: null })))
   if (path === '/api/auth/audit') return delay([{ id: 1, at: `${dateStr(new Date())}T09:00:00`, action: 'auth.login', actor_id: 'rohan', ip: '10.42.0.5', detail: '' }])
   if (path === '/api/circle') return delay({ id: 'sharma', name: 'Sharma family', elder_id: 'ma', people })
   if (path === '/api/elder/profile')

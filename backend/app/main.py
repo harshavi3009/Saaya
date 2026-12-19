@@ -12,8 +12,7 @@ from .services import escalation, live, seeding, telegram_bridge, digest_schedul
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    create_db()
-    seeding.seed_if_empty()
+    create_db()                 # registry + every group's database (groups are made in the app: "Create a group")
     auth.startup_warning()
     live.set_loop(asyncio.get_running_loop())
     loop_task = asyncio.create_task(escalation.run_loop())
@@ -41,12 +40,13 @@ for r in (auth, core, tasks_extra, roster, handovers, band, ai, demo, public):
 
 @app.websocket("/ws")
 async def ws_endpoint(ws: WebSocket):
-    person = auth.person_for_token(ws.query_params.get("token"))
+    device = auth.device_for_token(ws.query_params.get("token"))
+    person = auth.active_person(device) if device else None
     if not person:
-        await ws.close(code=4401)  # not signed in
+        await ws.close(code=4401)  # this device is not (yet) in a group
         return
     await ws.accept()
-    live.clients[ws] = person.id
+    live.clients[ws] = (device.group_id, person.id)   # live updates only for this group
     try:
         while True:
             await ws.receive_text()  # server -> browser only; ignore anything received

@@ -2,15 +2,16 @@ import { useEffect, useState } from 'react'
 import * as api from '../shared/api.js'
 import { Avatar, BackLink, Badge, Button, Card, LinkIcon, Spinner } from '../shared/ui'
 import { useFamily } from './FamilyContext.jsx'
+import { Link } from 'react-router-dom'
 import { PEOPLE } from '../shared/person.js'
 import { fmtDay, fmtTime } from './util.js'
 
-// What each role can do (matches docs/CONTRACT.md: "Helpers only see tasks assigned to them").
+// What each role can do. Roles are given by the group admin (admin > member > caretaker; elder = Ma's phone).
 const ROLES = {
+  admin: { label: 'Admin', tone: 'sun', can: ['Everything a member can do', 'Accepts join requests and chooses roles', 'Removes people, makes a new invite code', 'Sees the security log'] },
+  member: { label: 'Member', tone: 'sky', can: ['Sees every task, the roster and alerts', 'Takes handovers and swaps, gets alerts when Ma misses something', 'Adds tasks, uses Ask and Insights, creates doctor links'] },
+  caretaker: { label: 'Caretaker', tone: 'mint', can: ['Only sees tasks assigned to them', 'Marks their own tasks done'] },
   elder: { label: 'Elder', tone: 'rose', can: ['Sees one task at a time in Elder Mode', 'Marks tasks done', 'Presses SOS'] },
-  lead: { label: 'Lead', tone: 'sun', can: ['Sees every task, the roster, alerts and handovers', 'Gets alerts first when Ma misses something', 'Adds tasks, swaps shifts, uses Ask and Insights', 'Creates doctor links'] },
-  caregiver: { label: 'Caregiver', tone: 'sky', can: ['Sees every task, the roster and alerts', 'Takes handovers and swaps', 'Adds tasks, uses Ask and Insights'] },
-  helper: { label: 'Helper', tone: 'mint', can: ['Only sees tasks assigned to them', 'Marks their own tasks done'] },
 }
 
 export default function CircleScreen() {
@@ -39,7 +40,10 @@ export default function CircleScreen() {
       <div className="animate-fade-up"><BackLink to="/family/more" /><h1 className="text-3xl font-black mt-2">{circle.name}</h1></div>
 
       <section className="flex flex-col gap-3">
-        <h2 className="text-xl font-black">People</h2>
+        <div className="flex items-center justify-between">
+          <h2 className="text-xl font-black">People</h2>
+          {role === 'admin' && <Link to="/profile" className="press bg-white rounded-full px-4 min-h-10 flex items-center font-extrabold text-sm">Manage</Link>}
+        </div>
         <div className="grid grid-cols-2 gap-3">
           {circle.people.map((p, i) => {
             const r = ROLES[p.role]
@@ -69,7 +73,7 @@ export default function CircleScreen() {
         <Card tone="ink" className="flex flex-col gap-3">
           <div className="flex items-center gap-3"><span className="w-12 h-12 rounded-full bg-lilac text-ink flex items-center justify-center"><LinkIcon /></span>
             <p className="text-sm font-semibold text-white/80 leading-snug">A read-only summary (medicines taken, readings, questions) that expires on its own.</p></div>
-          {role === 'helper' ? <p className="text-sm font-bold text-white/70">Only family members can create doctor links.</p> : (
+          {role === 'caretaker' ? <p className="text-sm font-bold text-white/70">Only family members can create doctor links.</p> : (
             <button disabled={busy} onClick={makeLink} className="press bg-mint text-ink font-extrabold rounded-full min-h-12 disabled:opacity-40">{link ? 'Make a new link' : 'Create 24-hour doctor link'}</button>
           )}
           {link && (

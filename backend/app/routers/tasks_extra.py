@@ -28,7 +28,7 @@ class SosBody(BaseModel):
 def done(task_id: int, request: Request, body: Optional[DoneBody] = None, session: Session = Depends(get_session)):
     body = body or DoneBody()
     who = me(request) or body.by
-    if my_role(request) in ("elder", "helper"):   # Ma and helpers can only tick off their own tasks
+    if my_role(request) in ("elder", "caretaker"):   # Ma and caretakers can only tick off their own tasks
         t = session.get(Task, task_id)
         if t and t.assignee_id != who:
             raise HTTPException(403, "This task is not yours")

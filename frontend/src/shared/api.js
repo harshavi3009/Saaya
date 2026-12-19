@@ -24,8 +24,8 @@ async function request(method, path, { body, query } = {}) {
   if (!res.ok) {
     let detail = ''
     try { detail = (await res.json()).detail || '' } catch { /* not JSON */ }
-    // Signed out (token expired or removed): back to the "Who are you?" screen.
-    if (res.status === 401 && path !== '/api/auth/login') {
+    // This device is no longer in the group (declined, removed or left): forget it here and start over.
+    if (res.status === 401 && getToken() === token && token) {
       clearPerson()
       if (location.pathname !== '/') location.assign('/')
     }
@@ -38,10 +38,18 @@ async function request(method, path, { body, query } = {}) {
 const get = (path, query) => request('GET', path, { query })
 const post = (path, body, query) => request('POST', path, { body: body ?? {}, query })
 
-// ----- Sign-in -----
-export const login = (person_id, pin) => post('/api/auth/login', { person_id, pin })
-export const logout = () => post('/api/auth/logout')
+// ----- Care groups (no passwords: this device is enrolled once) -----
+export const createGroup = (group_name, your_name, demo = false) => post('/api/groups', { group_name, your_name, demo })
+export const joinGroup = (code, name) => post('/api/groups/join', { code, name })
 export const whoAmI = () => get('/api/auth/me')
+export const leaveGroup = () => post('/api/auth/logout')
+export const joinRequests = () => get('/api/groups/requests')
+export const approveJoin = (id, role) => post(`/api/groups/requests/${id}/approve`, { role })
+export const rejectJoin = (id) => post(`/api/groups/requests/${id}/reject`)
+export const members = () => get('/api/groups/members')
+export const changeRole = (personId, role) => request('PATCH', `/api/groups/members/${personId}`, { body: { role } })
+export const removeMember = (personId) => request('DELETE', `/api/groups/members/${personId}`)
+export const newInviteCode = () => post('/api/groups/new-code')
 export const auditLog = (limit = 30) => get('/api/auth/audit', { limit })
 
 // ----- Rishi: core -----
@@ -84,6 +92,6 @@ export const aiPatterns = () => get('/api/ai/patterns')
 export const aiWorkload = (days = 7) => get('/api/ai/workload', { days })
 
 // ----- Tanishka: public -----
-export const emergency = (elderId) => get(`/api/emergency/${elderId}`)
+export const emergency = (groupId) => get(`/api/emergency/${groupId}`)
 export const createDoctorLink = (created_by, hours = 24) => post('/api/doctor-links', { created_by, hours })
 export const doctorSummary = (token) => get(`/api/doctor/${token}`)

@@ -5,6 +5,7 @@ from typing import Optional
 from fastapi import APIRouter
 from pydantic import BaseModel
 
+from ..db import current_group
 from ..services import band
 from ..services.live import log_event
 
@@ -13,7 +14,7 @@ router = APIRouter(prefix="/api")
 # The band sends a heartbeat every 10 s. Logging each one would fill the Alerts feed (it shows the newest 50
 # events) with "Band online" within minutes, so only log it when the band comes back after being silent.
 HEARTBEAT_QUIET_S = 60
-last_heard: dict = {}  # band_id -> time.monotonic() of the last heartbeat
+last_heard: dict = {}  # (group id, band_id) -> time.monotonic() of the last heartbeat
 
 
 class BandEvent(BaseModel):
@@ -31,8 +32,9 @@ def band_event(body: BandEvent):
     data: dict = {}
     if kind == "heartbeat":
         now = time.monotonic()
-        was_quiet = now - last_heard.get(body.band_id, -HEARTBEAT_QUIET_S - 1) > HEARTBEAT_QUIET_S
-        last_heard[body.band_id] = now
+        key = (current_group.get(), body.band_id)
+        was_quiet = now - last_heard.get(key, -HEARTBEAT_QUIET_S - 1) > HEARTBEAT_QUIET_S
+        last_heard[key] = now
         if not was_quiet:
             return {"ok": True}
         data = {"rssi": body.rssi}

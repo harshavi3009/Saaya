@@ -24,9 +24,14 @@ def health():
 
 @router.get("/circle")
 def circle(session: Session = Depends(get_session)):
-    people = session.exec(select(Person)).all()
+    """The care group: its id + name (from the registry) and its people (removed people left out)."""
+    from ..db import current_group, registry_engine
+    from ..models import CareGroup
+    with Session(registry_engine) as reg:
+        g = reg.get(CareGroup, current_group.get())
+    people = [p for p in session.exec(select(Person)).all() if p.role != "removed"]
     elder = next((p for p in people if p.role == "elder"), None)
-    return {"id": CIRCLE_ID, "name": "Sharma family",
+    return {"id": g.id if g else CIRCLE_ID, "name": g.name if g else "Care group",
             "elder_id": elder.id if elder else ELDER_ID,
             "people": [to_dict(p) for p in people]}
 
@@ -71,7 +76,7 @@ class TaskPatch(BaseModel):
 def list_tasks(request: Request, date: Optional[str] = None, session: Session = Depends(get_session)):
     day = date or date_cls.today().isoformat()
     q = select(Task).where(Task.due_at.startswith(day))
-    if my_role(request) == "helper":   # contract: helpers only see tasks assigned to them
+    if my_role(request) == "caretaker":   # caretakers only see tasks assigned to them
         q = q.where(Task.assignee_id == me(request))
     rows = session.exec(q.order_by(Task.due_at)).all()
     return [to_dict(t) for t in rows]

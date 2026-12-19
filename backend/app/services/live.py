@@ -8,10 +8,10 @@ from typing import Optional
 
 from sqlmodel import Session
 
-from ..db import engine
+from ..db import current_group, engine
 from ..models import Event, to_dict
 
-clients: dict = {}  # connected /ws WebSockets -> signed-in person id
+clients: dict = {}  # connected /ws WebSockets -> (group id, person id)
 _loop: Optional[asyncio.AbstractEventLoop] = None
 
 
@@ -24,9 +24,11 @@ def now_iso() -> str:
     return datetime.now().replace(microsecond=0).isoformat()
 
 
-async def _send_all(msg: dict) -> None:
+async def _send_all(msg: dict, group_id: Optional[str]) -> None:
     to = msg.get("to") if msg.get("kind") == "alert" else None
-    for ws, person in list(clients.items()):
+    for ws, (gid, person) in list(clients.items()):
+        if gid != group_id:           # only phones of the same care group
+            continue
         if to and person not in to:   # alerts only go to the people they are for
             continue
         try:
@@ -36,16 +38,17 @@ async def _send_all(msg: dict) -> None:
 
 
 def broadcast(msg: dict) -> None:
-    """Send msg to every connected /ws client. Never raises."""
+    """Send msg to every connected /ws client of the current group. Never raises."""
+    gid = current_group.get()
     try:
         try:
             running = asyncio.get_running_loop()
         except RuntimeError:
             running = None
         if running is not None and running is _loop:
-            running.create_task(_send_all(msg))
+            running.create_task(_send_all(msg, gid))
         elif _loop is not None and _loop.is_running():
-            asyncio.run_coroutine_threadsafe(_send_all(msg), _loop)
+            asyncio.run_coroutine_threadsafe(_send_all(msg, gid), _loop)
     except Exception:
         pass
 

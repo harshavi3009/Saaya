@@ -1,5 +1,6 @@
 """Send an alert to people: live banner (WebSocket) + Telegram (never raises)."""
 import asyncio
+import contextvars
 from typing import Optional
 
 from .live import broadcast
@@ -24,6 +25,6 @@ def send_alert(level: int, title: str, body: str, to: list, task_id: Optional[in
     text = f"{title}\n{body}"
     try:
         loop = asyncio.get_running_loop()
-        loop.run_in_executor(None, _notify, list(to), text)
+        loop.run_in_executor(None, contextvars.copy_context().run, _notify, list(to), text)  # keeps the group
     except RuntimeError:
         _notify(list(to), text)

@@ -29,7 +29,7 @@
 #include <ESP32Servo.h>
 #include "secrets.h"   // WIFI_SSID, WIFI_PASS, SERVER  (copy secrets.example.h -> secrets.h)
 #ifndef BAND_KEY
-#define BAND_KEY ""   // older secrets.h without a key: backend BAND_KEY must be empty too
+#define BAND_KEY ""   // no key: the band belongs to the main group (MAIN_GROUP in backend/.env)
 #endif
 
 // ---------------- Settings ----------------

@@ -1,6 +1,9 @@
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { useCallback, useEffect, useState } from 'react'
+import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { AlertBanner, BellIcon, BottomNav, ChatIcon, ErrorBoundary, GridIcon, HomeIcon, UsersIcon } from '../shared/ui'
-import { getPerson, signedIn } from '../shared/person.js'
+import * as api from '../shared/api.js'
+import GroupGate from '../shared/GroupGate.jsx'
+import { useLive } from '../shared/live.js'
 import { FamilyProvider, useFamily } from './FamilyContext.jsx'
 import TodayScreen from './TodayScreen.jsx'
 import RosterScreen from './RosterScreen.jsx'
@@ -12,7 +15,7 @@ import InsightsScreen from './InsightsScreen.jsx'
 import CircleScreen from './CircleScreen.jsx'
 
 function Shell() {
-  const { alert, dismissAlert, unseen, online } = useFamily()
+  const { alert, dismissAlert, unseen, online, role } = useFamily()
   const { pathname } = useLocation()
   const nav = [
     { to: '/family/today', label: 'Today', Icon: HomeIcon },
@@ -26,6 +29,7 @@ function Shell() {
       <div className="sticky top-0 z-40">
         {!online && <div className="bg-ink text-white text-center text-sm font-semibold py-1.5">Can't reach the server. Retrying…</div>}
         <AlertBanner alert={alert} onDismiss={dismissAlert} />
+        {role === 'admin' && <JoinRequestsStrip />}
       </div>
       <ErrorBoundary key={pathname}>
         {/* key = route, so every screen replays its entrance animation */}
@@ -48,7 +52,20 @@ function Shell() {
   )
 }
 
+// Admin only: "2 people want to join" until they are accepted or declined on the Profile.
+function JoinRequestsStrip() {
+  const [n, setN] = useState(0)
+  const load = useCallback(() => { api.joinRequests().then((r) => setN(r.length)).catch(() => {}) }, [])
+  useEffect(load, [load])
+  useLive((m) => { if (m.kind === 'join_request' || m.kind === 'circle') load() })
+  if (!n) return null
+  return (
+    <Link to="/profile" className="block bg-sun text-ink text-center font-extrabold py-2 animate-slide-down">
+      {n === 1 ? '1 person wants' : `${n} people want`} to join · tap to choose a role
+    </Link>
+  )
+}
+
 export default function FamilyApp() {
-  if (!signedIn() || getPerson() === 'ma') return <Navigate to="/" replace />
-  return <FamilyProvider><Shell /></FamilyProvider>
+  return <GroupGate need="family"><FamilyProvider><Shell /></FamilyProvider></GroupGate>
 }

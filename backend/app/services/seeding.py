@@ -8,10 +8,10 @@ from ..models import ElderProfile, Person, Shift, Task
 
 PEOPLE = [
     ("ma", "Ma (Sunita Sharma)", "elder"),
-    ("rohan", "Rohan", "lead"),
-    ("priya", "Priya", "caregiver"),
-    ("amit", "Amit", "caregiver"),
-    ("meena", "Meena", "helper"),
+    ("rohan", "Rohan", "member"),
+    ("priya", "Priya", "member"),
+    ("amit", "Amit", "member"),
+    ("meena", "Meena", "caretaker"),
 ]
 
 
@@ -60,10 +60,27 @@ def seed_if_empty() -> None:
 
 
 def wipe_tables() -> None:
-    from sqlmodel import SQLModel
+    """Empty the current group's tables (the security log is kept)."""
+    from ..db import _group_tables
     with Session(engine) as s:
-        for table in reversed(SQLModel.metadata.sorted_tables):
-            if table.name in ("authsession", "doctorlink", "auditlog"):   # kept on demo reset: sign-ins, doctor links, security log
+        for table in reversed(_group_tables()):
+            if table.name == "auditlog":
                 continue
             s.exec(table.delete())
+        s.commit()
+
+
+def reset_keep_people(keep: list) -> None:
+    """Demo reset for one group: wipe, load the demo family, then put back the people who have enrolled
+    devices (keep = [Person dicts]) with their real name and role, so nobody gets signed out."""
+    wipe_tables()
+    load_seed()
+    with Session(engine) as s:
+        for p in keep:
+            row = s.get(Person, p["id"])
+            if row:
+                row.name, row.role = p["name"], p["role"]
+            else:
+                row = Person(**p)
+            s.add(row)
         s.commit()

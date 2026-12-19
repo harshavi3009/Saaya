@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react'
-import { Navigate } from 'react-router-dom'
-import { getPerson, signedIn } from '../shared/person.js'
+import { Link } from 'react-router-dom'
+import GroupGate from '../shared/GroupGate.jsx'
 import { elderNow, elderToday, markDone, sos } from '../shared/api.js'
 import { useLive } from '../shared/live.js'
 import NowCard from './NowCard'
@@ -70,10 +70,9 @@ function chime() {
   } catch { /* no audio: read-aloud still works */ }
 }
 
-// Elder Mode needs Ma to be signed in on this phone (PIN once; it stays signed in for 30 days).
+// Elder Mode: only on a phone the group admin accepted as "elder" (it stays signed in).
 export default function ElderPage() {
-  if (!signedIn() || getPerson() !== 'ma') return <Navigate to="/" replace />
-  return <ElderScreen />
+  return <GroupGate need="elder"><ElderScreen /></GroupGate>
 }
 
 function ElderScreen() {
@@ -221,6 +220,7 @@ function ElderScreen() {
           <ConnectionStatus connected={online} reconnecting={false} lang={lang} />
           <LanguageToggle lang={lang} onChange={setLang} />
           <SOSButton onPress={() => setShowSOSConfirm(true)} lang={lang} texts={t} />
+          <Link to="/profile" aria-label="Profile" className="w-11 h-11 rounded-full bg-lilac-soft flex items-center justify-center text-xl">👤</Link>
         </div>
       </header>
 

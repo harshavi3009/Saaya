@@ -9,7 +9,7 @@ from . import roster
 from .alerts import send_alert
 from .live import broadcast, log_event, now_iso
 
-reminded: set = set()  # handover ids already reminded
+reminded: set = set()  # (group id, handover id) already reminded
 COVER_HOURS = 8        # how long someone covers when no later shift is planned
 
 
@@ -68,7 +68,7 @@ def next_person(session: Session, shift: Shift) -> Optional[str]:
     if nxt:
         return nxt.person_id
     roles = roster.people_by_role(session)
-    others = [p for p in roles["lead"] + roles["caregiver"] if p != shift.person_id]
+    others = [p for p in roles["admin"] + roles["member"] if p != shift.person_id]
     return others[0] if others else None
 
 
@@ -95,7 +95,8 @@ def create_for_shift(session: Session, shift: Shift) -> Optional[Handover]:
 
 
 def remind(h: Handover) -> None:
-    reminded.add(h.id)
+    from ..db import current_group
+    reminded.add((current_group.get(), h.id))
     send_alert(2, "Handover still waiting", "Please confirm you've got the handover.", [h.to_id])
 
 

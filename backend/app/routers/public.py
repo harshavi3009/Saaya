@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 from sqlmodel import Session, select
 
 from ..auth import audit
-from ..db import get_session
+from ..db import current_group, get_registry, get_session
 from ..models import DoctorLink, ElderProfile, Person, Task, Event, to_dict
 
 router = APIRouter(prefix="/api")
@@ -29,12 +29,12 @@ def _token_hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-@router.get("/emergency/{elder_id}")
-def emergency_info(elder_id: str, request: Request, session: Session = Depends(get_session)):
-    """Emergency info for first responders. Only allowed fields per CONTRACT."""
-    if elder_id != ELDER_ID:
-        raise HTTPException(404, "Elder not found")
-    audit("emergency.viewed", None, f"elder {elder_id}", request)
+@router.get("/emergency/{group_id}")
+def emergency_info(group_id: str, request: Request, session: Session = Depends(get_session)):
+    """Emergency info for first responders (the QR card). The path is the care group id; the middleware has
+    already switched to that group's database. Only allowed fields per CONTRACT."""
+    elder_id = ELDER_ID
+    audit("emergency.viewed", None, "emergency card", request)
 
     # Get elder profile
     prof = session.get(ElderProfile, elder_id)
@@ -58,7 +58,7 @@ def emergency_info(elder_id: str, request: Request, session: Session = Depends(g
     contacts = prof.contacts if prof.contacts else []
 
     return {
-        "name": person.name if person else "Ma (Sunita Sharma, 72)",
+        "name": person.name if person else "Ma",
         "age": prof.age,
         "blood_group": prof.blood_group,
         "allergies": prof.allergies,
@@ -79,7 +79,8 @@ def _medicine_times(tasks) -> list:
 
 
 @router.post("/doctor-links")
-def create_doctor_link(body: DoctorLinkCreate, request: Request, session: Session = Depends(get_session)):
+def create_doctor_link(body: DoctorLinkCreate, request: Request, session: Session = Depends(get_session),
+                       registry: Session = Depends(get_registry)):
     """Create a time-limited doctor access link."""
     # Validate creator exists
     creator = session.get(Person, body.created_by)
@@ -89,10 +90,10 @@ def create_doctor_link(body: DoctorLinkCreate, request: Request, session: Sessio
     token = token_urlsafe(16)
     expires_at = datetime.now() + timedelta(hours=body.hours)
 
-    session.add(DoctorLink(token_hash=_token_hash(token), elder_id=ELDER_ID, created_by=body.created_by,
-                           created_at=datetime.now().replace(microsecond=0).isoformat(),
-                           expires_at=expires_at.isoformat()))
-    session.commit()
+    registry.add(DoctorLink(token_hash=_token_hash(token), group_id=current_group.get(), elder_id=ELDER_ID,
+                            created_by=body.created_by, created_at=datetime.now().replace(microsecond=0).isoformat(),
+                            expires_at=expires_at.isoformat()))
+    registry.commit()
     audit("doctor_link.created", body.created_by, f"valid {body.hours} h", request)
 
     base_url = "http://localhost:5173"  # Will be overridden by frontend
@@ -104,16 +105,16 @@ def create_doctor_link(body: DoctorLinkCreate, request: Request, session: Sessio
 
 
 @router.get("/doctor/{token}")
-def doctor_summary(token: str, request: Request, session: Session = Depends(get_session)):
-    """Get doctor summary for a valid token."""
-    link = session.get(DoctorLink, _token_hash(token))
+def doctor_summary(token: str, request: Request, session: Session = Depends(get_session),
+                   registry: Session = Depends(get_registry)):
+    """Get doctor summary for a valid token (the middleware already switched to the link's group)."""
+    link = registry.get(DoctorLink, _token_hash(token))
     if not link:
-        audit("doctor_link.invalid", None, "unknown link", request)
         raise HTTPException(404, "Invalid or expired token")
 
     if datetime.fromisoformat(link.expires_at) < datetime.now():
-        session.delete(link)
-        session.commit()
+        registry.delete(link)
+        registry.commit()
         raise HTTPException(410, "Token expired")
     audit("doctor_link.viewed", None, f"link made by {link.created_by}", request)
 

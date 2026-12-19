@@ -1,7 +1,10 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { Splash } from './shared/ui'
 import { USE_MOCK } from './shared/api.js'
-import PersonPicker from './family/PersonPicker.jsx'
+import Welcome, { Start } from './family/Welcome.jsx'
+import Waiting from './family/Waiting.jsx'
+import ProfilePage from './family/ProfilePage.jsx'
+import GroupGate from './shared/GroupGate.jsx'
 import FamilyApp from './family/FamilyApp.jsx'
 import ElderPage from './elder/ElderPage.jsx'
 import EmergencyPage from './public/EmergencyPage.jsx'
@@ -17,10 +20,13 @@ export default function App() {
       </div>
     )}
     <Routes>
-      <Route path="/" element={<PersonPicker />} />
+      <Route path="/" element={<Start />} />
+      <Route path="/welcome" element={<Welcome />} />
+      <Route path="/waiting" element={<Waiting />} />
+      <Route path="/profile" element={<GroupGate><ProfilePage /></GroupGate>} />
       <Route path="/family/*" element={<FamilyApp />} />
       <Route path="/elder" element={<ElderPage />} />
-      <Route path="/emergency/:elderId" element={<EmergencyPage />} />
+      <Route path="/emergency/:elderId" element={<EmergencyPage />} />{/* :elderId = the care group id */}
       <Route path="/doctor/:token" element={<DoctorPage />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

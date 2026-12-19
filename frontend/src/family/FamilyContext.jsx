@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { USE_MOCK, health } from '../shared/api.js'
 import { useLive } from '../shared/live.js'
-import { PEOPLE, getPerson } from '../shared/person.js'
+import { getPerson, getRole } from '../shared/person.js'
 
 const Ctx = createContext(null)
 export const useFamily = () => useContext(Ctx)
@@ -22,7 +22,7 @@ function beep() {
 // Holds the current person + the live alert banner shown on every family screen (H5).
 export function FamilyProvider({ children }) {
   const me = getPerson()
-  const role = PEOPLE.find((p) => p.id === me)?.role
+  const role = getRole()   // set by the group admin (see GroupGate)
   const [alert, setAlert] = useState(null)
   const [unseen, setUnseen] = useState(0)
   const timer = useRef()
