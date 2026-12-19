@@ -8,7 +8,7 @@ from sqlmodel import Session, select
 
 from .db import create_db, engine
 from .models import ElderProfile, Person
-from .routers import band, core, handovers, roster, tasks_extra
+from .routers import band, core, handovers, roster, tasks_extra, ai
 from .services import escalation, live
 
 PEOPLE = [
@@ -52,7 +52,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Saaya API", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
-for r in (core, tasks_extra, roster, handovers, band):
+for r in (core, tasks_extra, roster, handovers, band, ai):
     app.include_router(r.router)
 
 
