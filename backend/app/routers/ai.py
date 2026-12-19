@@ -2,13 +2,14 @@
 Every response includes "provider": "deepseek|gemini|nvidia|cache".
 """
 from typing import Optional
-from fastapi import APIRouter, File, UploadFile, Form, HTTPException
+from fastapi import APIRouter, Depends, File, UploadFile, Form, HTTPException
 from pydantic import BaseModel
 from sqlmodel import Session
 
 from ..db import get_session
 from ..models import Task, Event
 from ..services.live import log_event
+from ..ai import write_handover
 from ..ai.util import (
     TaskDraft, HandoverSummary, AskResponse, ReadPhotoResponse,
     VoiceTaskResponse, GapsResponse, DigestResponse,
@@ -164,9 +165,9 @@ def _stub_response(feature: str, provider: str = "stub") -> dict:
 
 # ---- Endpoints ----
 @router.post("/handover")
-async def ai_handover(body: HandoverRequest):
-    """Generate handover summary for a shift."""
-    return _stub_response("handover")
+async def ai_handover(body: HandoverRequest, session: Session = Depends(get_session)):
+    """Generate handover summary for a shift using AI."""
+    return write_handover(session, body.shift_id)
 
 
 @router.post("/ask")
