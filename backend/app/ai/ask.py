@@ -1,0 +1,151 @@
+"""A7: Ask the care log.
+
+Python picks relevant events (keywords + dates, max 40); the model answers ONLY from them and cites event ids.
+If the answer isn't in the log it says so. Order: AI -> plain Python list of matching events. Never raises.
+"""
+import re
+from datetime import date, timedelta
+from typing import Any, Dict, List
+
+from sqlmodel import Session, select
+
+from ..models import Event, Task
+from .util import RULES, ask_json, first_name, people_names
+
+MAX_EVENTS = 40
+DONT_KNOW = "I don't know from the log."
+
+# question words -> words that appear in event lines
+SYNONYMS = {
+    "tablet": ["tablet", "medicine", "pill", "dose"], "tablets": ["tablet", "medicine", "pill", "dose"],
+    "medicine": ["tablet", "medicine", "pill"], "medicines": ["tablet", "medicine", "pill"],
+    "pill": ["tablet", "medicine", "pill"], "pills": ["tablet", "medicine", "pill"],
+    "meds": ["tablet", "medicine", "pill"], "bp": ["bp", "blood pressure"], "sugar": ["sugar", "glucose"],
+    "fall": ["drop", "fall", "sos"], "fell": ["drop", "fall", "sos"], "stairs": ["drop", "stairs"],
+    "missed": ["missed"], "miss": ["missed"], "ate": ["meal", "breakfast", "lunch", "dinner"],
+    "eat": ["meal", "breakfast", "lunch", "dinner"], "walk": ["walk"], "sos": ["sos"],
+    "handover": ["handover"], "swap": ["swap", "shift"],
+}
+STOP = {"did", "does", "do", "has", "have", "the", "a", "an", "her", "his", "ma", "is", "was", "were", "what",
+        "when", "who", "how", "many", "much", "any", "all", "take", "taken", "took", "today", "yesterday", "week",
+        "this", "last", "of", "to", "in", "on", "at", "and", "or", "she", "he", "it", "for", "with", "be", "been"}
+
+
+def _date_range(q: str):
+    today = date.today()
+    if "yesterday" in q:
+        d = today - timedelta(days=1)
+        return d, d
+    if "today" in q or "this morning" in q or "tonight" in q:
+        return today, today
+    if "week" in q:
+        return today - timedelta(days=6), today
+    return today - timedelta(days=6), today          # default: last 7 days
+
+
+def _describe(e: Event, titles: Dict[int, str], people: Dict[str, str]) -> str:
+    d = e.data or {}
+    who = first_name(people, e.actor_id or d.get("by"))
+    title = titles.get(e.task_id, "")
+    kind = e.type
+    if kind == "task.done":
+        what = f"{title} marked done by {who}"
+    elif kind == "task.missed":
+        what = f"{title} was missed"
+    elif kind == "task.reminded":
+        what = f"reminder for {title}"
+    elif kind == "task.escalated":
+        what = f"{title} not done, alerted {', '.join(first_name(people, p) for p in d.get('to', []))}"
+    elif kind == "task.created":
+        what = f"task added: {title}"
+    elif kind == "reading.bp":
+        what = f"BP reading {d.get('sys')}/{d.get('dia')}"
+    elif kind == "reading.sugar":
+        what = f"sugar reading {d.get('mg_dl')} mg/dL"
+    elif kind == "sos":
+        what = f"SOS pressed by {who}"
+    elif kind == "note":
+        what = f"note from {who}: {d.get('text', '')}"
+    elif kind == "band.drop":
+        what = "band warned about a drop / stairs"
+    elif kind == "band.obstacle":
+        what = "band warned about an obstacle"
+    elif kind.startswith("handover."):
+        what = kind.replace(".", " ") + (f" by {who}" if e.actor_id or d.get("by") else "")
+    elif kind.startswith("shift."):
+        what = kind.replace(".", " ").replace("_", " ") + (f" by {who}" if d.get("by") else "")
+    else:
+        what = kind
+    return f"#{e.id} {e.at[:16].replace('T', ' ')} {what}"
+
+
+def _pick(session: Session, question: str):
+    q = question.lower()
+    start, end = _date_range(q)
+    events = session.exec(select(Event).where(Event.at >= start.isoformat(), Event.at < (end + timedelta(days=1)).isoformat(),
+                                              Event.type != "band.heartbeat")
+                          .order_by(Event.id.desc()).limit(500)).all()
+    people = people_names(session)
+    ids = {e.task_id for e in events if e.task_id}
+    titles = {t.id: t.title for t in session.exec(select(Task).where(Task.id.in_(ids))).all()} if ids else {}
+    lines = {e.id: _describe(e, titles, people) for e in events}
+
+    words = [w for w in re.findall(r"[a-z]+", q) if w not in STOP and len(w) > 1]
+    terms = set(words)
+    for w in words:
+        terms.update(SYNONYMS.get(w, []))
+    for pid, name in people.items():          # "Priya" in the question -> her events (not Ma: she is in every line)
+        first = name.split()[0].lower() if name else ""
+        if pid != "ma" and first and re.search(rf"\b{re.escape(first)}\b", q):
+            terms.add(first)
+
+    def score(line: str) -> int:              # whole words only ("ma" must not match "marked")
+        low = line.lower()
+        return sum(1 for t in terms if re.search(rf"\b{re.escape(t)}", low))
+
+    scored = [(score(lines[e.id]), e) for e in events]
+    hits = [e for s, e in sorted(scored, key=lambda x: (-x[0], -x[1].id)) if s > 0][:MAX_EVENTS]
+    if not hits and not terms:                # general question ("how was Ma today?"): most recent events
+        hits = events[:MAX_EVENTS]
+    hits.sort(key=lambda e: e.id)
+    return [lines[e.id] for e in hits], {e.id for e in hits}, (start, end)
+
+
+def ask(session: Session, question: str, asked_by: str) -> Dict[str, Any]:
+    """{"answer", "source_event_ids", "confidence", "provider"}. Never raises."""
+    try:
+        lines, valid_ids, (start, end) = _pick(session, question)
+    except Exception as e:
+        print(f"[ai] ask: reading the log failed: {e}")
+        return {"answer": DONT_KNOW, "source_event_ids": [], "confidence": "low", "provider": "fallback"}
+
+    if not lines:
+        return {"answer": f"{DONT_KNOW} Nothing about that between {start:%d %b} and {end:%d %b}.",
+                "source_event_ids": [], "confidence": "low", "provider": "fallback"}
+    try:
+        data, provider = ask_json([
+            {"role": "system", "content": "You are Saaya. Answer a family member's question about their elder, Ma, "
+                                          "using ONLY the care log lines given. Each line starts with #id. "
+                                          f"If the log doesn't answer it, the answer is \"{DONT_KNOW}\". " + RULES},
+            {"role": "user", "content": (
+                f"Today is {date.today():%A %d %b %Y}.\nCare log ({start:%d %b} to {end:%d %b}):\n" + "\n".join(lines) +
+                f"\n\nQuestion: {question}\n\n"
+                "Reply with ONLY JSON: {\"answer\": \"1-3 short sentences\", \"source_event_ids\": [ids of the lines used], "
+                "\"confidence\": \"high\" or \"low\"}")},
+        ], check=lambda d: d["answer"])
+        ids = []
+        for i in data.get("source_event_ids") or []:
+            try:
+                if int(i) in valid_ids and int(i) not in ids:   # never cite an event the model wasn't shown
+                    ids.append(int(i))
+            except (TypeError, ValueError):
+                pass
+        confidence = "high" if str(data.get("confidence")).lower() == "high" and ids else "low"
+        return {"answer": str(data["answer"]).strip(), "source_event_ids": ids, "confidence": confidence,
+                "provider": provider}
+    except Exception as e:
+        print(f"[ai] ask falls back: {e}")
+        shown = lines[-5:]
+        return {"answer": "AI is unavailable. Matching log entries: " + "; ".join(l.split(" ", 1)[1] for l in shown),
+                "source_event_ids": [int(l.split(" ", 1)[0][1:]) for l in shown],
+                "confidence": "low", "provider": "fallback"}

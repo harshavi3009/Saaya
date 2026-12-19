@@ -54,6 +54,12 @@ PROVIDERS_VISION = [
 ]
 
 
+def _url(base_url: str) -> str:
+    """Join base URL + path safely: works with or without a trailing slash
+    (https://api.deepseek.com and .../v1beta/openai/ both work)."""
+    return base_url.rstrip("/") + "/chat/completions"
+
+
 def _post_chat(base_url: str, key: str, model: str, messages: List[Dict], json_mode: bool) -> str:
     """Call OpenAI-compatible chat completions endpoint."""
     headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
@@ -66,13 +72,18 @@ def _post_chat(base_url: str, key: str, model: str, messages: List[Dict], json_m
         payload["response_format"] = {"type": "json_object"}
 
     with httpx.Client(timeout=TIMEOUT) as client:
-        resp = client.post(f"{base_url}chat/completions", headers=headers, json=payload)
+        resp = client.post(_url(base_url), headers=headers, json=payload)
+        if resp.status_code == 400 and json_mode:
+            # some models (often on NVIDIA) don't support JSON mode: ask again without it
+            payload.pop("response_format", None)
+            resp = client.post(_url(base_url), headers=headers, json=payload)
         resp.raise_for_status()
         data = resp.json()
-        return data["choices"][0]["message"]["content"]
+        return data["choices"][0]["message"]["content"] or ""
 
 
-def _post_vision(base_url: str, key: str, model: str, image_bytes: bytes, prompt: str) -> str:
+def _post_vision(base_url: str, key: str, model: str, image_bytes: bytes, prompt: str,
+                 mime: str = "image/jpeg") -> str:
     """Call OpenAI-compatible vision endpoint with image."""
     import base64
     b64 = base64.b64encode(image_bytes).decode("utf-8")
@@ -84,7 +95,7 @@ def _post_vision(base_url: str, key: str, model: str, image_bytes: bytes, prompt
                 "role": "user",
                 "content": [
                     {"type": "text", "text": prompt},
-                    {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}},
+                    {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{b64}"}},
                 ],
             }
         ],
@@ -93,10 +104,10 @@ def _post_vision(base_url: str, key: str, model: str, image_bytes: bytes, prompt
     }
 
     with httpx.Client(timeout=TIMEOUT) as client:
-        resp = client.post(f"{base_url}chat/completions", headers=headers, json=payload)
+        resp = client.post(_url(base_url), headers=headers, json=payload)
         resp.raise_for_status()
         data = resp.json()
-        return data["choices"][0]["message"]["content"]
+        return data["choices"][0]["message"]["content"] or ""
 
 
 def chat(messages: List[Dict], json_mode: bool = True) -> Tuple[str, str]:
@@ -113,12 +124,13 @@ def chat(messages: List[Dict], json_mode: bool = True) -> Tuple[str, str]:
             text = _post_chat(p["base_url"], p["key"], p["model"], messages, json_mode)
             return text, p["name"]
         except Exception as e:
+            print(f"[ai] {p['name']} failed: {e}")
             last_error = e
             continue
     raise RuntimeError(f"All text providers failed. Last error: {last_error}")
 
 
-def vision(image_bytes: bytes, prompt: str) -> Tuple[str, str]:
+def vision(image_bytes: bytes, prompt: str, mime: str = "image/jpeg") -> Tuple[str, str]:
     """
     Try vision providers in order: Gemini -> NVIDIA.
     Returns (text, provider_name).
@@ -129,9 +141,10 @@ def vision(image_bytes: bytes, prompt: str) -> Tuple[str, str]:
         if not p["key"] or not p["model"]:
             continue
         try:
-            text = _post_vision(p["base_url"], p["key"], p["model"], image_bytes, prompt)
+            text = _post_vision(p["base_url"], p["key"], p["model"], image_bytes, prompt, mime)
             return text, p["name"]
         except Exception as e:
+            print(f"[ai] {p['name']} vision failed: {e}")
             last_error = e
             continue
     raise RuntimeError(f"All vision providers failed. Last error: {last_error}")
