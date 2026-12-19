@@ -12,6 +12,7 @@ export default defineConfig(({ mode }) => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
+        includeAssets: ['icon.svg', 'apple-touch-icon.png'],
         manifest: {
           name: 'Saaya',
           short_name: 'Saaya',
@@ -20,7 +21,11 @@ export default defineConfig(({ mode }) => {
           background_color: '#faf7f2',
           display: 'standalone',
           start_url: '/',
-          icons: [], // icons added in task H12
+          icons: [
+            { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' },
+            { src: 'pwa-512x512.png', sizes: '512x512', type: 'image/png' },
+            { src: 'pwa-maskable-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          ],
         },
       }),
     ],

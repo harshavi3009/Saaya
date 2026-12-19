@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import * as api from '../shared/api.js'
 import { useLive } from '../shared/live.js'
-import { BigButton, Card, EmptyState, Sheet, Spinner, StatusChip } from '../shared/ui'
+import { BigButton, Card, EmptyState, ErrorState, Sheet, Spinner, StatusChip } from '../shared/ui'
 import { useFamily } from './FamilyContext.jsx'
 import HandoverCard from './HandoverCard.jsx'
 import { KIND_ICON, fmtTime, nameOf, upsert, visibleTasks } from './util.js'
@@ -31,16 +31,16 @@ export default function TodayScreen() {
     setBusy(false)
   }
 
-  if (error && !tasks) return <EmptyState icon="📡" title="Can't reach the server" hint={error}><button className="underline" onClick={load}>Try again</button></EmptyState>
+  if (error && !tasks) return <ErrorState hint={error} onRetry={load} />
   if (!tasks) return <Spinner />
   const list = visibleTasks(tasks, me, role).sort((a, b) => a.due_at.localeCompare(b.due_at))
   const current = open && list.find((t) => t.id === open)
 
   return (
-    <div className="p-4 flex flex-col gap-3">
+    <div className="p-4 pb-24 flex flex-col gap-3">
       <header>
         <h1 className="text-2xl font-bold">Today</h1>
-        {duty && <p className="text-sand-500">On duty now: <b className="text-ink">{nameOf(duty.person_id)}</b> · {duty.shift.label}</p>}
+        {duty?.person_id && <p className="text-sand-500">On duty now: <b className="text-ink">{nameOf(duty.person_id)}</b>{duty.shift?.label && ` · ${duty.shift.label}`}</p>}
       </header>
       {error && <p className="text-danger text-sm">{error}</p>}
       <HandoverCard />
