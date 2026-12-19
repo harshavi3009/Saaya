@@ -9,7 +9,7 @@ from sqlmodel import Session
 from ..db import get_session
 from ..models import Task, Event
 from ..services.live import log_event
-from ..ai import write_handover, read_photo_bytes
+from ..ai import write_handover, read_photo_bytes, voice_to_task
 from ..ai.util import (
     TaskDraft, HandoverSummary, AskResponse, ReadPhotoResponse,
     VoiceTaskResponse, GapsResponse, DigestResponse,
@@ -191,8 +191,8 @@ async def ai_read_photo(
 
 @router.post("/voice-task")
 async def ai_voice_task(body: VoiceTaskRequest):
-    """Convert a voice note (transcribed text) into a task draft."""
-    return _stub_response("voice-task")
+    """Convert a voice note (transcribed text) into a task draft using AI."""
+    return voice_to_task(body.text, body.by)
 
 
 @router.get("/gaps")
