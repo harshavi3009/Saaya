@@ -121,6 +121,8 @@ def load() -> Dict[str, Any]:
             event(_at(d, 9, 15), "reading.sugar", "rohan", data={"mg_dl": 140 + rnd.randint(-15, 20)})
 
         # ---- today: tasks earlier than now are already done (Elder Mode starts clean)
+        done_today = []   # their task.done events are written in time order below (the feed sorts by id)
+
         def today_task(title, kind, due, assignee, notes, repeat="daily"):
             past = due < now_iso
             t = add(Task(title=title, kind=kind, due_at=due, repeat=repeat, assignee_id=assignee, notes=notes,
@@ -129,13 +131,16 @@ def load() -> Dict[str, Any]:
                 s.flush()
                 t.done_at = (datetime.fromisoformat(due) + timedelta(minutes=5)).isoformat()
                 t.done_by = "ma" if assignee == "ma" else assignee
-                event(t.done_at, "task.done", t.done_by, t.id, {"by": t.done_by, "source": "elder"}, source="elder")
+                done_today.append(t)
             return t
 
         for title, kind, h, m, notes in MA_DAILY:
             today_task(title, kind, _at(today, h, m), "ma", notes)
         today_task("Groceries", "chore", _at(today, 10), "meena", "Vegetables, milk, fruits", repeat="weekly")
         today_task("Electricity bill", "bill", _at(today, 14), "amit", "Pay online, due tomorrow", repeat="none")
+        for t in sorted(done_today, key=lambda t: t.done_at):
+            src = "elder" if t.done_by == "ma" else "app"
+            event(t.done_at, "task.done", t.done_by, t.id, {"by": t.done_by, "source": src}, source=src)
         tuesday = today + timedelta(days=(1 - today.weekday()) % 7 or 7)     # next Tuesday
         add(Task(title="Doctor visit - Dr. Agarwal", kind="appointment", due_at=_at(tuesday, 11), repeat="none",
                  assignee_id="priya", notes="Quarterly checkup, bring BP log", source="manual"), "tasks")

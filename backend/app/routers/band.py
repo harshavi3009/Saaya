@@ -1,4 +1,5 @@
 """R6: band endpoints."""
+import time
 from typing import Optional
 
 from fastapi import APIRouter
@@ -8,6 +9,11 @@ from ..services import band
 from ..services.live import log_event
 
 router = APIRouter(prefix="/api")
+
+# The band sends a heartbeat every 10 s. Logging each one would fill the Alerts feed (it shows the newest 50
+# events) with "Band online" within minutes, so only log it when the band comes back after being silent.
+HEARTBEAT_QUIET_S = 60
+last_heard: dict = {}  # band_id -> time.monotonic() of the last heartbeat
 
 
 class BandEvent(BaseModel):
@@ -24,6 +30,11 @@ def band_event(body: BandEvent):
     kind = body.type.removeprefix("band.")
     data: dict = {}
     if kind == "heartbeat":
+        now = time.monotonic()
+        was_quiet = now - last_heard.get(body.band_id, -HEARTBEAT_QUIET_S - 1) > HEARTBEAT_QUIET_S
+        last_heard[body.band_id] = now
+        if not was_quiet:
+            return {"ok": True}
         data = {"rssi": body.rssi}
     elif kind == "obstacle":
         data = {"distance_cm": body.distance_cm}

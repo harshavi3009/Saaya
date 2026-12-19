@@ -192,7 +192,7 @@ export default function DoctorPage() {
         </section>
 
         {/* Family Questions */}
-        {data.family_questions?.length && (
+        {data.family_questions?.length > 0 && (
           <section className="mb-6">
             <h2 className="text-lg font-semibold text-saaya-800 mb-3 flex items-center gap-2">
               <span>❓</span> {t.questions}
