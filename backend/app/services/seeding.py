@@ -63,5 +63,7 @@ def wipe_tables() -> None:
     from sqlmodel import SQLModel
     with Session(engine) as s:
         for table in reversed(SQLModel.metadata.sorted_tables):
+            if table.name == "authsession":   # demo reset must not log everyone out
+                continue
             s.exec(table.delete())
         s.commit()

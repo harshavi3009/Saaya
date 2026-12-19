@@ -1,15 +1,24 @@
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Avatar } from '../shared/ui'
-import { PEOPLE, setPerson } from '../shared/person.js'
+import { Avatar, Sheet } from '../shared/ui'
+import { PEOPLE, getPerson, setPerson, setToken, signedIn } from '../shared/person.js'
+import { login } from '../shared/api.js'
 
 const TONE = { ma: 'bg-rose', rohan: 'bg-sun', priya: 'bg-sky', amit: 'bg-lilac', meena: 'bg-mint' }
+const home = (id) => (id === 'ma' ? '/elder' : '/family/today')
 
-// "Who are you?": switch between Rohan / Priya / Amit during the demo.
+// "Who are you?": pick your name, then type your 4-digit PIN.
 export default function PersonPicker() {
   const navigate = useNavigate()
+  const [who, setWho] = useState(null)   // person whose PIN pad is open
   const choose = (p) => {
-    setPerson(p.id)
-    navigate(p.id === 'ma' ? '/elder' : '/family/today')
+    if (signedIn() && getPerson() === p.id) return navigate(home(p.id))  // already signed in on this phone
+    setWho(p)
+  }
+  const done = (res) => {
+    setToken(res.token)
+    setPerson(res.person.id)
+    navigate(home(res.person.id))
   }
   return (
     <main className="relative max-w-md mx-auto min-h-screen p-5 pb-10 overflow-hidden">
@@ -35,6 +44,53 @@ export default function PersonPicker() {
           </button>
         ))}
       </div>
+      <Sheet open={!!who} onClose={() => setWho(null)} title={who ? `Hi ${who.name}, your PIN` : ''}>
+        {who && <PinPad key={who.id} person={who} onDone={done} />}
+      </Sheet>
     </main>
+  )
+}
+
+function PinPad({ person, onDone }) {
+  const [pin, setPin] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const send = async (value) => {
+    setBusy(true)
+    setError('')
+    try {
+      onDone(await login(person.id, value))
+    } catch (e) {
+      setError(e.status === 401 ? 'Wrong PIN. Try again.' : e.message || "Can't reach the server")
+      setPin('')
+      setBusy(false)
+    }
+  }
+  const press = (d) => {
+    if (busy || pin.length >= 4) return
+    const next = pin + d
+    setPin(next)
+    if (next.length === 4) send(next)
+  }
+  const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫']
+  return (
+    <div className="flex flex-col items-center gap-5">
+      <div className="flex gap-4" aria-label={`${pin.length} of 4 digits`}>
+        {[0, 1, 2, 3].map((i) => (
+          <span key={i} className={`w-5 h-5 rounded-full border-2 border-ink ${i < pin.length ? 'bg-ink' : ''}`} />
+        ))}
+      </div>
+      <p className={`min-h-6 font-bold ${error ? 'text-danger' : 'text-ink-soft'}`} role="status">
+        {error || (busy ? 'Checking…' : 'Type your 4-digit PIN')}
+      </p>
+      <div className="grid grid-cols-3 gap-3 w-full max-w-xs">
+        {keys.map((k, i) => k === '' ? <span key={i} /> : (
+          <button key={i} disabled={busy}
+            onClick={() => (k === '⌫' ? setPin(pin.slice(0, -1)) : press(k))}
+            aria-label={k === '⌫' ? 'Delete' : k}
+            className="press h-16 rounded-2xl bg-lilac-soft text-2xl font-black disabled:opacity-50">{k}</button>
+        ))}
+      </div>
+    </div>
   )
 }

@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react'
+import { Navigate } from 'react-router-dom'
+import { getPerson, signedIn } from '../shared/person.js'
 import { elderNow, elderToday, markDone, sos } from '../shared/api.js'
 import { useLive } from '../shared/live.js'
 import NowCard from './NowCard'
@@ -68,7 +70,13 @@ function chime() {
   } catch { /* no audio: read-aloud still works */ }
 }
 
+// Elder Mode needs Ma to be signed in on this phone (PIN once; it stays signed in for 30 days).
 export default function ElderPage() {
+  if (!signedIn() || getPerson() !== 'ma') return <Navigate to="/" replace />
+  return <ElderScreen />
+}
+
+function ElderScreen() {
   const [lang, setLang] = useState('en')
   const [nowTask, setNowTask] = useState(null)
   const [nextTask, setNextTask] = useState(null)

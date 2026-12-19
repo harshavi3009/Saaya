@@ -28,6 +28,9 @@
 #include <HTTPClient.h>
 #include <ESP32Servo.h>
 #include "secrets.h"   // WIFI_SSID, WIFI_PASS, SERVER  (copy secrets.example.h -> secrets.h)
+#ifndef BAND_KEY
+#define BAND_KEY ""   // older secrets.h without a key: backend BAND_KEY must be empty too
+#endif
 
 // ---------------- Settings ----------------
 const char* BAND_ID = "band-1";
@@ -356,6 +359,7 @@ void postEvent(const EventMsg& m) {
   http.setTimeout(HTTP_TIMEOUT_MS);
   http.begin(String(SERVER) + "/api/band/event");
   http.addHeader("Content-Type", "application/json");
+  if (BAND_KEY[0]) http.addHeader("X-Band-Key", BAND_KEY);
   int code = http.POST(body);
   http.end();
   if (!csvMode) Serial.printf("[server] POST %s -> %d\n", m.type, code);
@@ -367,6 +371,7 @@ void pollServer() {
   http.setConnectTimeout(HTTP_TIMEOUT_MS);
   http.setTimeout(HTTP_TIMEOUT_MS);
   http.begin(String(SERVER) + "/api/band/" + BAND_ID + "/next");
+  if (BAND_KEY[0]) http.addHeader("X-Band-Key", BAND_KEY);
   int code = http.GET();
   String body = code == 200 ? http.getString() : "";
   http.end();

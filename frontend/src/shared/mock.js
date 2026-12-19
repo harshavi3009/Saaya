@@ -82,6 +82,12 @@ const find = (list, id) => list.find((x) => x.id === Number(id))
 export async function handle(method, path, body, query = {}) {
   let m
   if (path === '/api/health') return delay({ ok: true })
+  if (path === '/api/auth/login') {
+    const p = people.find((x) => x.id === body?.person_id)
+    if (!p || body?.pin !== '1234') { const e = new Error('Wrong name or PIN'); e.status = 401; throw e }
+    return delay({ token: 'mock-token', expires_at: '2099-01-01T00:00:00', person: { id: p.id, name: p.name, role: p.role } })
+  }
+  if (path === '/api/auth/logout') return delay({ ok: true })
   if (path === '/api/circle') return delay({ id: 'sharma', name: 'Sharma family', elder_id: 'ma', people })
   if (path === '/api/elder/profile')
     return delay({ elder_id: 'ma', age: 72, blood_group: 'B+', allergies: ['Penicillin'], conditions_note: 'Hypertension, thyroid',

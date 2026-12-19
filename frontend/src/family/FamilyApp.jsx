@@ -1,6 +1,6 @@
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { AlertBanner, BellIcon, BottomNav, ChatIcon, ErrorBoundary, GridIcon, HomeIcon, UsersIcon } from '../shared/ui'
-import { getPerson } from '../shared/person.js'
+import { getPerson, signedIn } from '../shared/person.js'
 import { FamilyProvider, useFamily } from './FamilyContext.jsx'
 import TodayScreen from './TodayScreen.jsx'
 import RosterScreen from './RosterScreen.jsx'
@@ -49,6 +49,6 @@ function Shell() {
 }
 
 export default function FamilyApp() {
-  if (!getPerson()) return <Navigate to="/" replace />
+  if (!signedIn() || getPerson() === 'ma') return <Navigate to="/" replace />
   return <FamilyProvider><Shell /></FamilyProvider>
 }

@@ -4,6 +4,7 @@
 import { useEffect, useRef } from 'react'
 import { USE_MOCK } from './api.js'
 import { mockSubscribe } from './mock.js'
+import { getToken } from './person.js'
 
 export function useLive(onMessage) {
   const handler = useRef(onMessage)
@@ -15,7 +16,7 @@ export function useLive(onMessage) {
     let ws, timer, closed = false
     const connect = () => {
       const proto = location.protocol === 'https:' ? 'wss' : 'ws'
-      ws = new WebSocket(`${proto}://${location.host}/ws`)
+      ws = new WebSocket(`${proto}://${location.host}/ws?token=${encodeURIComponent(getToken() || '')}`)
       ws.onmessage = (e) => {
         try { handler.current?.(JSON.parse(e.data)) } catch { /* ignore bad message */ }
       }

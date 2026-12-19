@@ -51,7 +51,7 @@ export default function MoreScreen() {
       <Card tone="sky" i={2} className="flex items-center gap-4">
         <Avatar id={me} size={60} ring className="!bg-white/70" />
         <div className="flex-1"><div className="text-sm font-extrabold text-ink-soft">YOU ARE</div><div className="text-2xl font-black">{nameOf(me)}</div></div>
-        <button className="press bg-ink text-white font-extrabold rounded-full px-5 min-h-11" onClick={() => { clearPerson(); nav('/') }}>Switch</button>
+        <button className="press bg-ink text-white font-extrabold rounded-full px-5 min-h-11" onClick={() => { api.logout().catch(() => {}).finally(() => { clearPerson(); nav('/') }) }}>Sign out</button>
       </Card>
       <section className="flex flex-col gap-3">
         <h2 className="text-xl font-black">Demo buttons {USE_MOCK && <span className="text-muted text-sm font-bold">(mock mode)</span>}</h2>

@@ -1,4 +1,5 @@
-// The "current person" lives in localStorage key `saaya_person` (chosen on `/`).
+// The "current person" lives in localStorage key `saaya_person` (chosen on `/`),
+// and their sign-in token in `saaya_token` (from POST /api/auth/login).
 import { useState } from 'react'
 
 export const PEOPLE = [
@@ -11,7 +12,10 @@ export const PEOPLE = [
 
 export const getPerson = () => localStorage.getItem('saaya_person')
 export const setPerson = (id) => localStorage.setItem('saaya_person', id)
-export const clearPerson = () => localStorage.removeItem('saaya_person')
+export const getToken = () => localStorage.getItem('saaya_token')
+export const setToken = (t) => localStorage.setItem('saaya_token', t)
+export const clearPerson = () => { localStorage.removeItem('saaya_person'); localStorage.removeItem('saaya_token') }
+export const signedIn = () => !!(getPerson() && getToken())
 
 export function usePerson() {
   const [id, setId] = useState(getPerson())

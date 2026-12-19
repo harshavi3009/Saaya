@@ -11,7 +11,7 @@ from sqlmodel import Session
 from ..db import engine
 from ..models import Event, to_dict
 
-clients: set = set()  # connected /ws WebSockets
+clients: dict = {}  # connected /ws WebSockets -> signed-in person id
 _loop: Optional[asyncio.AbstractEventLoop] = None
 
 
@@ -25,11 +25,14 @@ def now_iso() -> str:
 
 
 async def _send_all(msg: dict) -> None:
-    for ws in list(clients):
+    to = msg.get("to") if msg.get("kind") == "alert" else None
+    for ws, person in list(clients.items()):
+        if to and person not in to:   # alerts only go to the people they are for
+            continue
         try:
             await ws.send_json(msg)
         except Exception:
-            clients.discard(ws)
+            clients.pop(ws, None)
 
 
 def broadcast(msg: dict) -> None:

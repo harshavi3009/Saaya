@@ -1,6 +1,7 @@
 // The ONLY place the app talks to the backend. One function per endpoint in docs/CONTRACT.md.
 // VITE_USE_MOCK=true → answers come from mock.js (no server needed).
 import { handle } from './mock.js'
+import { clearPerson, getToken } from './person.js'
 
 export const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true'
 
@@ -11,16 +12,36 @@ async function request(method, path, { body, query } = {}) {
 
   const qs = new URLSearchParams(clean).toString()
   const isForm = body instanceof FormData
+  const headers = {}
+  if (body && !isForm) headers['Content-Type'] = 'application/json'
+  const token = getToken()
+  if (token) headers.Authorization = `Bearer ${token}`
   const res = await fetch(path + (qs ? `?${qs}` : ''), {
     method,
-    headers: body && !isForm ? { 'Content-Type': 'application/json' } : undefined,
+    headers,
     body: body ? (isForm ? body : JSON.stringify(body)) : undefined,
   })
-  if (!res.ok) throw new Error(`${method} ${path} failed (${res.status})`)
+  if (!res.ok) {
+    let detail = ''
+    try { detail = (await res.json()).detail || '' } catch { /* not JSON */ }
+    // Signed out (token expired or removed): back to the "Who are you?" screen.
+    if (res.status === 401 && path !== '/api/auth/login') {
+      clearPerson()
+      if (location.pathname !== '/') location.assign('/')
+    }
+    const err = new Error(typeof detail === 'string' && detail ? detail : `${method} ${path} failed (${res.status})`)
+    err.status = res.status
+    throw err
+  }
   return res.json()
 }
 const get = (path, query) => request('GET', path, { query })
 const post = (path, body, query) => request('POST', path, { body: body ?? {}, query })
+
+// ----- Sign-in -----
+export const login = (person_id, pin) => post('/api/auth/login', { person_id, pin })
+export const logout = () => post('/api/auth/logout')
+export const whoAmI = () => get('/api/auth/me')
 
 // ----- Rishi: core -----
 export const health = () => get('/api/health')

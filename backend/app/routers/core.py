@@ -2,10 +2,11 @@
 from datetime import date as date_cls
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from sqlmodel import Session, select
 
+from ..auth import me, my_role
 from ..db import get_session
 from ..models import ElderProfile, Event, Person, Task, to_dict
 from ..services.live import broadcast, log_event
@@ -67,9 +68,12 @@ class TaskPatch(BaseModel):
 
 
 @router.get("/tasks")
-def list_tasks(date: Optional[str] = None, session: Session = Depends(get_session)):
+def list_tasks(request: Request, date: Optional[str] = None, session: Session = Depends(get_session)):
     day = date or date_cls.today().isoformat()
-    rows = session.exec(select(Task).where(Task.due_at.startswith(day)).order_by(Task.due_at)).all()
+    q = select(Task).where(Task.due_at.startswith(day))
+    if my_role(request) == "helper":   # contract: helpers only see tasks assigned to them
+        q = q.where(Task.assignee_id == me(request))
+    rows = session.exec(q.order_by(Task.due_at)).all()
     return [to_dict(t) for t in rows]
 
 

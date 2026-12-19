@@ -74,6 +74,14 @@ class Event(SQLModel, table=True):
     data: dict = Field(default_factory=dict, sa_column=Column(JSON))
 
 
+class AuthSession(SQLModel, table=True):
+    """A signed-in phone. Only a hash of the token is stored. Kept on demo reset."""
+    token_hash: str = Field(primary_key=True)
+    person_id: str
+    created_at: str
+    expires_at: str
+
+
 def to_dict(obj) -> dict:
     """Row -> plain dict that matches the contract shape."""
     return obj.model_dump()
