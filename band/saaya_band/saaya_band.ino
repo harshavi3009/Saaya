@@ -2,6 +2,7 @@
 // Stage 1: Y1 wiring check, Y2 tap patterns, Y3 Wi-Fi + heartbeat.
 // Stage 2: Y4 drop/obstacle detection, Y5 fetch patterns from the server.
 // Stage 4: Y8 CSV logging ('l'), Y9 status line every minute (uptime, free memory, Wi-Fi).
+// One warning per hazard: quiet until the distance is back to normal.
 // Serial Monitor: 115200 baud, line ending "Newline" (or "No line ending").
 // Arduino IDE board: "ESP32 Dev Module", Tools -> Flash Mode -> DIO
 //   (our DevKit V1 boot-loops with the default QIO: "Failed to set QIE bit").
@@ -199,29 +200,38 @@ unsigned long lastReadAt = 0, lastPrintAt = 0, lastWarnAt = 0;
 bool printDistance = true;
 bool warnedOnce = false;
 
+// One warning per hazard: after a warning, the band stays quiet until the reading is back to normal
+// (otherwise pointing at open space, where "no echo" looks like a deep drop, warns every 3 s forever).
+bool hazardActive = false;
+
 // Returns "drop", "obstacle" or "" (no warning this reading)
 const char* checkHazards(float m) {
   unsigned long now = millis();
   if (lastFiveCount < 5) return "";
+
+  bool drop     = baselineCm > 0 && m > baselineCm + DROP_CM;
+  bool obstacle = !drop && m < OBSTACLE_CM;
+  if (!drop && !obstacle) {
+    if (hazardActive && !csvMode) Serial.println("[warn] clear again");
+    hazardActive = false;
+    return "";
+  }
+  if (hazardActive) return "";                                     // already warned for this one
   if (warnedOnce && now - lastWarnAt < WARN_COOLDOWN_MS) return "";
 
-  if (baselineCm > 0 && m > baselineCm + DROP_CM) {
+  hazardActive = true;
+  lastWarnAt = now;
+  warnedOnce = true;
+  if (drop) {
     startPattern("stop");                       // tap first, tell the server after
     if (!csvMode) Serial.printf("[warn] DROP  %.1f cm (baseline %.1f)\n", m, baselineCm);
     sendEvent("band.drop", m, baselineCm);
-    lastWarnAt = now;
-    warnedOnce = true;
     return "drop";
   }
-  if (m < OBSTACLE_CM) {
-    startPattern("obstacle");
-    if (!csvMode) Serial.printf("[warn] OBSTACLE  %.1f cm\n", m);
-    sendEvent("band.obstacle", m, -1);
-    lastWarnAt = now;
-    warnedOnce = true;
-    return "obstacle";
-  }
-  return "";
+  startPattern("obstacle");
+  if (!csvMode) Serial.printf("[warn] OBSTACLE  %.1f cm\n", m);
+  sendEvent("band.obstacle", m, -1);
+  return "obstacle";
 }
 
 void updateSensor() {
