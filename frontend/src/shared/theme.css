@@ -1,0 +1,31 @@
+@import "tailwindcss";
+
+/* Saaya theme: calm teal + warm neutrals. Use these names in className (e.g. bg-brand-600). */
+@theme {
+  --color-brand-50: #f0fdfa;
+  --color-brand-100: #ccfbf1;
+  --color-brand-200: #99f6e4;
+  --color-brand-500: #14b8a6;
+  --color-brand-600: #0f766e;
+  --color-brand-700: #115e59;
+  --color-sand-50: #faf7f2;
+  --color-sand-100: #f3ede3;
+  --color-sand-200: #e7dccb;
+  --color-sand-500: #8a7d6b;
+  --color-ink: #1f2933;
+  --color-ok: #15803d;
+  --color-warn: #b45309;
+  --color-danger: #b91c1c;
+  --radius-card: 1.25rem;
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Devanagari", sans-serif;
+}
+
+html, body, #root { min-height: 100%; }
+body {
+  margin: 0;
+  background: var(--color-sand-50);
+  color: var(--color-ink);
+  font-size: 18px;
+  -webkit-tap-highlight-color: transparent;
+}
+button { font: inherit; cursor: pointer; }
