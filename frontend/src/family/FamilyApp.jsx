@@ -10,7 +10,7 @@ import MoreScreen from './MoreScreen.jsx'
 import { EmptyState } from '../shared/ui'
 
 function Shell() {
-  const { alert, dismissAlert, unseen } = useFamily()
+  const { alert, dismissAlert, unseen, online } = useFamily()
   const nav = [
     { to: '/family/today', label: 'Today', icon: '📅' },
     { to: '/family/roster', label: 'Roster', icon: '👥' },
@@ -20,7 +20,10 @@ function Shell() {
   ]
   return (
     <div className="max-w-md mx-auto min-h-screen pb-20">
-      <div className="sticky top-0 z-40"><AlertBanner alert={alert} onDismiss={dismissAlert} /></div>
+      <div className="sticky top-0 z-40">
+        {!online && <div className="bg-sand-500 text-white text-center text-sm py-1">Can't reach the server. Retrying…</div>}
+        <AlertBanner alert={alert} onDismiss={dismissAlert} />
+      </div>
       <Routes>
         <Route index element={<Navigate to="today" replace />} />
         <Route path="today" element={<TodayScreen />} />
