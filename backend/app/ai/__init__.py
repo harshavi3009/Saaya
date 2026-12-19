@@ -1,4 +1,4 @@
-"""AI module - A1 client, A2 util + cache, A4 handover, A5 photo, A6 voice, A7 ask, A9-A12 insights."""
+"""AI module - A1 client, A2 util + cache, A4 handover, A5 photo, A6 voice, A7 ask, A9-A12 insights, A13 demo cache."""
 from .client import chat, vision
 from .util import (
     cache_get, cache_set, cache_get_or_none,
@@ -28,4 +28,55 @@ __all__ = [
     "read_photo", "read_photo_bytes",
     "voice_to_task",
     "ask", "insights",
+    "warm_cache",
 ]
+
+
+def warm_cache(session: "Session") -> None:
+    """Pre-populate AI cache for every demo step so answers work with Wi-Fi off.
+
+    Calls each AI function once while the network is up, storing the result in
+    the in-memory cache. During the demo (Wi-Fi off), every function reads from
+    cache instead of calling a provider. Never raises.
+    """
+    from sqlmodel import select
+    from ..models import Shift
+
+    # --- Warm handover cache for every shift ---
+    try:
+        shifts = session.exec(select(Shift)).all()
+        for shift in shifts:
+            try:
+                write_handover(session, shift.id)
+            except Exception:
+                pass  # warm cache never crashes
+    except Exception:
+        pass
+
+    # --- Warm ask cache for demo questions ---
+    demo_questions = [
+        "Did Ma take her BP tablet today?",
+        "Did Ma take all her tablets?",
+        "Was the morning walk done?",
+        "What was Ma's sugar reading?",
+        "Did Ma have breakfast?",
+        "Has Ma taken her evening medicine?",
+    ]
+    for q in demo_questions:
+        try:
+            ask(session, q, "rohan")
+        except Exception:
+            pass
+
+    # --- Warm voice cache for demo voice commands ---
+    demo_voice = [
+        "Give Ma her evening BP tablet at 8 PM",
+        "Remind me about Ma's dinner at 7 PM",
+        "Priya please give Ma her medicine",
+        "Tell Rohan Ma needs her tablet",
+    ]
+    for v in demo_voice:
+        try:
+            voice_to_task(v, "priya", session)
+        except Exception:
+            pass

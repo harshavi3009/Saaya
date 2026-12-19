@@ -91,7 +91,7 @@ def write_handover(session: Session, shift_id: int) -> Dict[str, Any]:
         return {"text": "Handover summary is not available right now.", "done": [], "missed": [],
                 "pending": [], "upcoming": [], "provider": "fallback"}
 
-    key = f"handover:{shift_id}"
+    key = f"handover:{shift_id}:{shift.start}"
     try:
         events = _event_lines(session, shift, people)
         user = (
