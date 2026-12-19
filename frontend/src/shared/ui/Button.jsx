@@ -1,8 +1,8 @@
 const styles = {
-  primary: 'bg-ink text-white',
-  secondary: 'bg-white text-ink border-2 border-ink/10',
-  soft: 'bg-lilac-soft text-ink',
-  ghost: 'bg-transparent text-ink',
+  primary: 'bg-solid text-on-solid',
+  secondary: 'bg-surface text-fg border-2 border-line',
+  soft: 'bg-lilac-soft text-fg',
+  ghost: 'bg-transparent text-fg',
   danger: 'bg-danger text-white',
 }
 

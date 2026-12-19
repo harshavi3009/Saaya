@@ -5,14 +5,16 @@ import { useLive } from '../shared/live.js'
 import {
   PEOPLE, ROLE_LABEL, currentGroup, getPerson, getRole, homeFor, removeGroup, savedGroups, setCurrent, updateCurrent,
 } from '../shared/person.js'
-import { Avatar, Badge, Card } from '../shared/ui'
+import { Ambient, Avatar, Badge, Card, Glyph, ThemeToggle } from '../shared/ui'
+import useNight from '../shared/useNight.js'
 
 const pill = 'press rounded-full font-extrabold px-4 min-h-10 text-sm'
-const copy = async (text, done) => { try { await navigator.clipboard.writeText(text); done('Copied ✓') } catch { done('Press and hold to copy') } }
+const copy = async (text, done) => { try { await navigator.clipboard.writeText(text); done('Copied') } catch { done('Press and hold to copy') } }
 
 // Profile: who you are in this group (the role is set by the admin), your groups on this device,
 // and for the admin: invite code, join requests, people + roles, band key, security log.
 export default function ProfilePage() {
+  useNight()
   const navigate = useNavigate()
   const cur = currentGroup()
   const me = getPerson()
@@ -31,10 +33,14 @@ export default function ProfilePage() {
   }
 
   return (
-    <main className="max-w-md mx-auto min-h-screen p-5 pb-12 flex flex-col gap-6">
-      <div className="animate-fade-up">
-        <Link to={homeFor(role)} className="press inline-flex bg-white rounded-full px-4 py-2 font-extrabold text-sm shadow-sm">← Back</Link>
+    <main className="relative max-w-md lg:max-w-2xl mx-auto min-h-screen p-5 pb-12 flex flex-col gap-6">
+      <Ambient />
+      <div className="animate-fade-up flex items-start justify-between">
+        <div>
+        <Link to={homeFor(role)} className="press inline-flex bg-surface border border-line rounded-full px-4 py-2 font-extrabold text-sm">← Back</Link>
         <h1 className="text-3xl font-black mt-3">Profile</h1>
+        </div>
+        <ThemeToggle />
       </div>
 
       <Card tone="sky" className="flex items-center gap-4">
@@ -54,7 +60,7 @@ export default function ProfilePage() {
       {role !== 'caretaker' && (
         <Link to={`/emergency/${cur?.id}`} className="contents">
           <Card tone="rose" onClick={() => {}} className="flex items-center gap-3">
-            <span className="text-3xl">🚑</span>
+            <span className="w-12 h-12 rounded-2xl bg-ink/90 text-rose flex items-center justify-center"><Glyph name="lifebuoy" size={26} /></span>
             <div><div className="font-black text-lg">Emergency card</div>
               <div className="text-sm font-bold text-ink-soft">Ma's details + a QR code for responders</div></div>
           </Card>
@@ -64,7 +70,7 @@ export default function ProfilePage() {
       <section className="flex flex-col gap-3">
         <h2 className="text-xl font-black">Your groups on this device</h2>
         {savedGroups().map((g) => (
-          <div key={g.id} className={`bg-white rounded-2xl p-4 flex items-center gap-3 ${g.id === cur?.id ? 'ring-4 ring-ink' : ''}`}>
+          <div key={g.id} className={`bg-surface border border-line rounded-2xl p-4 flex items-center gap-3 ${g.id === cur?.id ? 'ring-4 ring-solid' : ''}`}>
             <div className="flex-1 min-w-0">
               <div className="font-black truncate">{g.name}</div>
               <div className="text-sm font-bold text-muted">
@@ -72,26 +78,26 @@ export default function ProfilePage() {
               </div>
             </div>
             {g.id === cur?.id ? <span className="font-extrabold text-sm">Open now</span> : (
-              <button className={`${pill} bg-ink text-white`} onClick={() => { setCurrent(g.id); location.assign('/') }}>Open</button>
+              <button className={`${pill} bg-solid text-on-solid`} onClick={() => { setCurrent(g.id); location.assign('/') }}>Open</button>
             )}
           </div>
         ))}
-        <button className={`${pill} bg-lilac-soft min-h-12`} onClick={() => navigate('/welcome')}>+ Create or join another group</button>
+        <button className={`${pill} bg-lilac-soft text-fg min-h-12`} onClick={() => navigate('/welcome')}>+ Create or join another group</button>
       </section>
 
       <section className="flex flex-col gap-2">
         {!leaving ? (
-          <button className={`${pill} bg-white text-danger min-h-12`} onClick={() => setLeaving(true)}>Leave {cur?.name} on this device</button>
+          <button className={`${pill} bg-surface border border-line text-danger min-h-12`} onClick={() => setLeaving(true)}>Leave {cur?.name} on this device</button>
         ) : (
-          <div className="bg-white rounded-2xl p-4 flex flex-col gap-3 animate-pop">
+          <div className="bg-surface border border-line rounded-2xl p-4 flex flex-col gap-3 animate-pop">
             <p className="font-bold">Leave {cur?.name}? To come back you'll need the invite code and the admin's OK again.</p>
             <div className="flex gap-2">
               <button className={`${pill} bg-danger text-white flex-1 min-h-12`} onClick={leave}>Leave</button>
-              <button className={`${pill} bg-lilac-soft flex-1 min-h-12`} onClick={() => setLeaving(false)}>Stay</button>
+              <button className={`${pill} bg-lilac-soft text-fg flex-1 min-h-12`} onClick={() => setLeaving(false)}>Stay</button>
             </div>
           </div>
         )}
-        {note && <p className="text-sm font-bold text-ink-soft text-center" role="status">{note}</p>}
+        {note && <p className="text-sm font-bold text-fg-soft text-center" role="status">{note}</p>}
       </section>
     </main>
   )
@@ -143,17 +149,17 @@ function AdminPanel({ group, onNote }) {
       <section className="flex flex-col gap-3">
         <h2 className="text-xl font-black">Join requests {requests.length > 0 && <Badge tone="danger">{requests.length}</Badge>}</h2>
         {requests.length === 0 ? <p className="font-bold text-muted">Nobody is waiting.</p> : requests.map((r) => (
-          <div key={r.id} className="bg-white rounded-2xl p-4 flex flex-col gap-3 animate-pop">
+          <div key={r.id} className="bg-surface border border-line rounded-2xl p-4 flex flex-col gap-3 animate-pop">
             <div className="flex items-center gap-3">
               <Avatar id={r.name.toLowerCase()} size={44} />
               <div className="flex-1"><div className="font-black text-lg">{r.name}</div><div className="text-sm font-bold text-muted">wants to join · choose a role</div></div>
             </div>
             <div className="grid grid-cols-3 gap-2">
               {['member', 'caretaker', 'elder'].map((role) => (
-                <button key={role} className={`${pill} bg-lilac-soft min-h-12`} onClick={act(() => api.approveJoin(r.id, role))}>{ROLE_LABEL[role]}</button>
+                <button key={role} className={`${pill} bg-lilac-soft text-fg min-h-12`} onClick={act(() => api.approveJoin(r.id, role))}>{ROLE_LABEL[role]}</button>
               ))}
             </div>
-            <button className={`${pill} bg-white border-2 border-line text-danger`} onClick={act(() => api.rejectJoin(r.id))}>Decline</button>
+            <button className={`${pill} bg-surface border-2 border-line text-danger`} onClick={act(() => api.rejectJoin(r.id))}>Decline</button>
           </div>
         ))}
       </section>
@@ -161,7 +167,7 @@ function AdminPanel({ group, onNote }) {
       <section className="flex flex-col gap-3">
         <h2 className="text-xl font-black">People</h2>
         {people.map((p) => (
-          <div key={p.id} className="bg-white rounded-2xl p-3 flex items-center gap-3">
+          <div key={p.id} className="bg-surface border border-line rounded-2xl p-3 flex items-center gap-3">
             <Avatar id={p.id} size={44} />
             <div className="flex-1 min-w-0">
               <div className="font-black truncate">{p.name.replace(/ \(.*\)/, '')}{p.id === me && ' (you)'}</div>
@@ -170,24 +176,24 @@ function AdminPanel({ group, onNote }) {
             {p.role === 'elder' || p.id === me ? <Badge tone="brand">{ROLE_LABEL[p.role]}</Badge> : (
               <>
                 <select value={p.role} onChange={(e) => act(() => api.changeRole(p.id, e.target.value))()}
-                  className="rounded-full bg-lilac-soft font-extrabold text-sm px-3 min-h-10" aria-label={`Role of ${p.name}`}>
+                  className="rounded-full bg-lilac-soft text-fg font-extrabold text-sm px-3 min-h-10" aria-label={`Role of ${p.name}`}>
                   {['admin', 'member', 'caretaker'].map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
                 </select>
-                <button className="press w-10 h-10 rounded-full bg-white border-2 border-line text-danger font-black" aria-label={`Remove ${p.name}`}
+                <button className="press w-10 h-10 rounded-full bg-surface border-2 border-line text-danger font-black" aria-label={`Remove ${p.name}`}
                   onClick={() => { if (confirm(`Remove ${p.name.replace(/ \(.*\)/, '')} from the group?`)) act(() => api.removeMember(p.id))() }}>×</button>
               </>
             )}
           </div>
         ))}
-        {msg && <p className="text-sm font-bold text-ink-soft" role="status">{msg}</p>}
+        {msg && <p className="text-sm font-bold text-fg-soft" role="status">{msg}</p>}
       </section>
 
       <section className="flex flex-col gap-2">
         <h2 className="text-xl font-black">Band</h2>
-        <p className="text-sm font-semibold text-ink-soft">To connect a band to this group, put this key in the band's secrets.h as BAND_KEY.</p>
-        <div className="bg-white rounded-2xl p-3 flex items-center gap-2">
+        <p className="text-sm font-semibold text-fg-soft">To connect a band to this group, put this key in the band's secrets.h as BAND_KEY.</p>
+        <div className="bg-surface border border-line rounded-2xl p-3 flex items-center gap-2">
           <code className="flex-1 font-bold break-all">{group?.band_key}</code>
-          <button className={`${pill} bg-lilac-soft`} onClick={() => copy(group?.band_key || '', onNote)}>Copy</button>
+          <button className={`${pill} bg-lilac-soft text-fg`} onClick={() => copy(group?.band_key || '', onNote)}>Copy</button>
         </div>
       </section>
 
@@ -212,11 +218,11 @@ function SecurityLog() {
     <section className="flex flex-col gap-3">
       <div className="flex items-center justify-between">
         <h2 className="text-xl font-black">Security log</h2>
-        <button className={`${pill} bg-lilac-soft`} onClick={load}>{rows ? 'Refresh' : 'Show'}</button>
+        <button className={`${pill} bg-lilac-soft text-fg`} onClick={load}>{rows ? 'Refresh' : 'Show'}</button>
       </div>
       {err && <p className="text-sm font-bold text-danger">{err}</p>}
       {rows && (rows.length === 0 ? <p className="text-sm font-bold text-muted">Nothing yet.</p> : (
-        <ul className="bg-white rounded-3xl divide-y divide-line">
+        <ul className="bg-surface border border-line rounded-3xl divide-y divide-line">
           {rows.map((r) => (
             <li key={r.id} className="px-4 py-3 text-sm">
               <div className="font-extrabold">{r.actor_id ? `${nameOf(r.actor_id)} ` : ''}{ACTION[r.action] || r.action}</div>

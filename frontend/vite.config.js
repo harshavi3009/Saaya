@@ -17,8 +17,8 @@ export default defineConfig(({ mode }) => {
           name: 'Saaya',
           short_name: 'Saaya',
           description: 'Always with Ma, even when we can\'t be.',
-          theme_color: '#b9a8f7',
-          background_color: '#f5f2ff',
+          theme_color: '#0d0d11',
+          background_color: '#0d0d11',
           display: 'standalone',
           start_url: '/',
           icons: [

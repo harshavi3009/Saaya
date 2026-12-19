@@ -4,7 +4,7 @@ import Badge from './Badge.jsx'
 const map = {
   pending: ['Upcoming', 'glass'],
   reminding: ['Due now', 'warn'],
-  done: ['Done ✓', 'ok'],
+  done: ['Done', 'ok'],
   missed: ['Missed', 'danger'],
   cancelled: ['Cancelled', 'neutral'],
 }

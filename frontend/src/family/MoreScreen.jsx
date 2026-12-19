@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import * as api from '../shared/api.js'
 import { USE_MOCK } from '../shared/api.js'
-import { Avatar, Card } from '../shared/ui'
+import { Avatar, Card, Glyph, ThemeToggle } from '../shared/ui'
 import { currentGroup } from '../shared/person.js'
 import { useFamily } from './FamilyContext.jsx'
 import { nameOf } from './util.js'
@@ -16,7 +16,7 @@ export default function MoreScreen() {
   const [note, setNote] = useState('')
   const run = (label, fn) => async () => {
     setNote(`${label}…`)
-    try { await fn(); setNote(`${label}: done ✓`) } catch (e) { setNote(`${label}: not available yet (${e.message})`) }
+    try { await fn(); setNote(`${label}: done`) } catch (e) { setNote(`${label}: not available yet (${e.message})`) }
   }
   // Demo: a medicine for Ma. The server's reminder loop then reminds her screen + taps the band.
   const medicineFor = (due) => api.createTask({
@@ -24,32 +24,32 @@ export default function MoreScreen() {
     assignee_id: 'ma', notes: 'One tablet with a glass of water', source: 'manual', created_by: me,
   })
   const demo = [
-    ['💊', 'Meds now', async () => {
+    ['pill', 'Meds now', async () => {
       const t = await medicineFor(new Date())
       await api.demoDueNow(t.id) // uses the server's clock, so it starts right away
     }],
-    ['⏱️', 'Meds in 1 min', () => medicineFor(new Date(Date.now() + 60 * 1000))],
-    ['⏰', 'Due now', async () => {
+    ['hourglass', 'Meds in 1 min', () => medicineFor(new Date(Date.now() + 60 * 1000))],
+    ['bell', 'Due now', async () => {
       const open = (await api.tasks()).find((t) => t.assignee_id === 'ma' && t.status === 'pending')
       if (!open) throw new Error('no pending task for Ma today')
       await api.demoDueNow(open.id)
     }],
-    ['🆘', 'SOS', () => api.sos(me)],
-    ['🔚', 'End shift', () => api.demoEndShift()],
-    ...(role === 'admin' ? [['♻️', 'Reset', () => api.demoReset().then(() => location.reload())]] : []),
+    ['lifebuoy', 'SOS', () => api.sos(me)],
+    ['swap', 'End shift', () => api.demoEndShift()],
+    ...(role === 'admin' ? [['sparkle', 'Reset', () => api.demoReset().then(() => location.reload())]] : []),
   ]
   return (
     <div className="p-5 flex flex-col gap-5">
-      <h1 className="text-3xl font-black animate-fade-up">More</h1>
+      <div className="flex items-center justify-between animate-fade-up"><h1 className="text-3xl font-black">More</h1><ThemeToggle /></div>
       <div className="grid grid-cols-2 gap-3">
         <Link to="/family/insights" className="contents"><Card tone="lilac" i={0} onClick={() => {}} className="min-h-40 flex flex-col justify-between">
-          <span className="text-5xl">📊</span><div><div className="text-2xl font-black">Insights</div><div className="text-sm font-bold text-ink-soft">Digest, gaps, patterns</div></div></Card></Link>
+          <span className="w-14 h-14 rounded-2xl bg-ink/90 text-lilac flex items-center justify-center"><Glyph name="note" size={30} /></span><div><div className="text-2xl font-black">Insights</div><div className="text-sm font-bold text-ink-soft">Digest, gaps, patterns</div></div></Card></Link>
         <Link to="/family/circle" className="contents"><Card tone="sun" i={1} onClick={() => {}} className="min-h-40 flex flex-col justify-between">
-          <span className="text-5xl">👪</span><div><div className="text-2xl font-black">Care circle</div><div className="text-sm font-bold text-ink-soft">People, roles, doctor link</div></div></Card></Link>
+          <span className="w-14 h-14 rounded-2xl bg-ink/90 text-sun flex items-center justify-center"><Glyph name="link" size={30} /></span><div><div className="text-2xl font-black">Care circle</div><div className="text-sm font-bold text-ink-soft">People, roles, doctor link</div></div></Card></Link>
       </div>
       {role === 'admin' && (
         <Link to="/family/invite" className="contents"><Card tone="mint" i={2} onClick={() => {}} className="flex items-center gap-4">
-          <span className="text-4xl">✉️</span>
+          <span className="w-14 h-14 rounded-2xl bg-ink/90 text-mint flex items-center justify-center"><Glyph name="plus" size={30} /></span>
           <div className="flex-1"><div className="text-2xl font-black">Invite family</div><div className="text-sm font-bold text-ink-soft">Invite code {currentGroup()?.group?.code}</div></div>
           <span className="press bg-ink text-white font-extrabold rounded-full px-5 min-h-11 flex items-center">Show</span>
         </Card></Link>
@@ -57,17 +57,17 @@ export default function MoreScreen() {
       <Card tone="sky" i={2} className="flex items-center gap-4">
         <Avatar id={me} size={60} ring className="!bg-white/70" />
         <div className="flex-1"><div className="text-sm font-extrabold text-ink-soft">YOU ARE</div><div className="text-2xl font-black">{nameOf(me)}</div></div>
-        <Link to="/profile" className="press bg-ink text-white font-extrabold rounded-full px-5 min-h-11 flex items-center">Profile</Link>
+        <Link to="/profile" className="press bg-solid text-on-solid font-extrabold rounded-full px-5 min-h-11 flex items-center">Profile</Link>
       </Card>
       <section className="flex flex-col gap-3">
         <h2 className="text-xl font-black">Demo buttons {USE_MOCK && <span className="text-muted text-sm font-bold">(mock mode)</span>}</h2>
         <div className="grid grid-cols-2 gap-3">
           {demo.map(([ic, label, fn], i) => (
             <Card key={label} tone="white" i={i + 3} onClick={run(label, fn)} className="!p-4 flex items-center gap-3">
-              <span className="text-2xl">{ic}</span><span className="font-extrabold">{label}</span></Card>
+              <span className="w-10 h-10 rounded-full bg-lilac-soft text-lilac flex items-center justify-center"><Glyph name={ic} size={22} /></span><span className="font-extrabold">{label}</span></Card>
           ))}
         </div>
-        {note && <p className="text-sm font-bold text-ink-soft animate-fade-up" role="status">{note}</p>}
+        {note && <p className="text-sm font-bold text-fg-soft animate-fade-up" role="status">{note}</p>}
       </section>
     </div>
   )

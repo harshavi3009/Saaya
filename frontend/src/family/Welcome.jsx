@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import * as api from '../shared/api.js'
 import { currentGroup, homeFor, saveGroup, savedGroups } from '../shared/person.js'
+import { Ambient, Glyph, ThemeToggle, Wordmark } from '../shared/ui'
+import useNight from '../shared/useNight.js'
 
 // "/" decides where this device goes: its last group (home or waiting room), or the welcome screen.
 export function Start() {
@@ -11,16 +13,11 @@ export function Start() {
   return <Navigate to={homeFor(cur.person?.role)} replace />
 }
 
-const Logo = () => (
-  <div className="w-16 h-16 rounded-3xl bg-ink flex items-center justify-center mb-5">
-    <svg viewBox="0 0 512 512" width="46" height="46"><circle cx="300" cy="236" r="148" fill="#b9a8f7" opacity="0.7" /><circle cx="256" cy="198" r="54" fill="#fff" /><path d="M148 372c0-62 48-104 108-104s108 42 108 104z" fill="#fff" /></svg>
-  </div>
-)
-
-const field = 'w-full rounded-2xl bg-white border-2 border-line px-4 min-h-14 text-lg font-bold focus:border-ink outline-none'
+const field = 'w-full rounded-2xl bg-surface text-fg border-2 border-line px-4 min-h-14 text-lg font-bold focus:border-lilac outline-none'
 
 // First open (or "Add another group" on the Profile): create a group (you become its admin) or join one with a code.
 export default function Welcome() {
+  useNight()
   const navigate = useNavigate()
   const [mode, setMode] = useState(null)     // null | 'create' | 'join'
   const [name, setName] = useState('')
@@ -55,30 +52,37 @@ export default function Welcome() {
   }
 
   return (
-    <main className="relative max-w-md mx-auto min-h-screen p-5 pb-10 overflow-hidden">
-      <div className="absolute -top-16 -right-16 w-56 h-56 rounded-full bg-lilac animate-float" />
-      <div className="absolute top-40 -left-10 w-24 h-24 rounded-full bg-sun/70 animate-float-slow" />
-      <div className="relative pt-8 animate-fade-up">
-        {hasGroups && <Link to="/profile" className="press inline-flex bg-white rounded-full px-4 py-2 font-extrabold text-sm shadow-sm mb-4">← Back to my group</Link>}
-        <Logo />
-        <h1 className="text-5xl font-black">Saaya</h1>
-        <p className="text-ink-soft font-semibold mt-1">Always with Ma, even when we can't be.</p>
-      </div>
+    <main className="relative max-w-xl mx-auto min-h-screen px-5 pt-8 pb-12">
+      <Ambient />
+      <div className="absolute top-5 right-5 z-10"><ThemeToggle /></div>
+      <header className="relative pt-10 pb-2">
+        {hasGroups && <Link to="/profile" className="press inline-flex bg-surface border border-line rounded-full px-4 py-2 font-extrabold text-sm mb-5">← Back to my group</Link>}
+        <div><Wordmark size={56} /></div>
+        <p className="mt-5 font-display text-2xl sm:text-3xl font-extrabold leading-tight max-w-sm animate-fade-up" style={{ animationDelay: '700ms' }}>
+          Always with Ma, <span className="text-lilac">even when we can't be.</span>
+        </p>
+        <p className="mt-3 text-muted font-semibold animate-fade-up" style={{ animationDelay: '850ms' }}>Medicines, shifts and safety, shared by the whole family.</p>
+      </header>
 
       {!mode && (
         <div className="relative flex flex-col gap-3 mt-9">
-          <h2 className="text-2xl font-black animate-fade-up" style={{ animationDelay: '120ms' }}>Get started</h2>
-          <button onClick={() => setMode('create')} style={{ animationDelay: '200ms' }}
-            className="press animate-fade-up text-left rounded-[1.75rem] p-5 bg-sun min-h-32 flex flex-col justify-between">
-            <span className="text-4xl">🏡</span>
-            <div><div className="text-2xl font-black">Create a group</div>
-              <div className="text-sm font-bold text-ink-soft">For your family. You will be the admin and get an invite code.</div></div>
+          <div className="flex items-center gap-3 animate-fade-up" style={{ animationDelay: '950ms' }}>
+            <h2 className="text-sm font-extrabold tracking-[.18em] text-muted">GET STARTED</h2>
+            <span className="flex-1 h-px bg-line" />
+          </div>
+          <button onClick={() => setMode('create')} style={{ animationDelay: '1000ms' }}
+            className="group press animate-fade-up relative overflow-hidden text-left text-ink rounded-[2rem] p-5 bg-sun min-h-36 flex flex-col justify-between gap-3">
+            <span className="absolute -right-6 -bottom-8 w-28 h-28 rounded-full bg-white/25 transition-transform duration-500 group-hover:scale-150" />
+            <span className="relative w-14 h-14 rounded-2xl bg-ink/90 text-sun flex items-center justify-center"><Glyph name="heart" size={30} /></span>
+            <div className="relative"><div className="font-display text-3xl font-extrabold leading-none">Create a group</div>
+              <div className="text-sm font-bold text-ink/65 mt-1.5">For your family. You will be the admin and get an invite code.</div></div>
           </button>
-          <button onClick={() => setMode('join')} style={{ animationDelay: '280ms' }}
-            className="press animate-fade-up text-left rounded-[1.75rem] p-5 bg-sky min-h-32 flex flex-col justify-between">
-            <span className="text-4xl">🔑</span>
-            <div><div className="text-2xl font-black">Join a group</div>
-              <div className="text-sm font-bold text-ink-soft">Type your name and the code from your group's admin.</div></div>
+          <button onClick={() => setMode('join')} style={{ animationDelay: '1090ms' }}
+            className="group press animate-fade-up relative overflow-hidden text-left text-ink rounded-[2rem] p-5 bg-sky min-h-36 flex flex-col justify-between gap-3">
+            <span className="absolute -right-6 -bottom-8 w-28 h-28 rounded-full bg-white/25 transition-transform duration-500 group-hover:scale-150" />
+            <span className="relative w-14 h-14 rounded-2xl bg-ink/90 text-sky flex items-center justify-center"><Glyph name="link" size={30} /></span>
+            <div className="relative"><div className="font-display text-3xl font-extrabold leading-none">Join a group</div>
+              <div className="text-sm font-bold text-ink/65 mt-1.5">Type your name and the code from your group's admin.</div></div>
           </button>
         </div>
       )}
@@ -96,7 +100,7 @@ export default function Welcome() {
                 <span className="font-extrabold">Group name</span>
                 <input className={field} value={group} onChange={(e) => setGroup(e.target.value)} maxLength={60} placeholder={name ? `${name}'s family` : 'e.g. Sharma family'} />
               </label>
-              <label className="flex items-center gap-3 bg-white rounded-2xl p-4 font-bold">
+              <label className="flex items-center gap-3 bg-surface border border-line rounded-2xl p-4 font-bold">
                 <input type="checkbox" className="w-6 h-6 accent-ink" checked={demo} onChange={(e) => setDemo(e.target.checked)} />
                 <span>Fill with the demo family (Ma, Priya, Amit, Meena, a week of history)</span>
               </label>
@@ -110,10 +114,10 @@ export default function Welcome() {
           )}
           {error && <p className="font-bold text-danger" role="alert">{error}</p>}
           <button disabled={busy || !name.trim() || (mode === 'join' && !code.trim())}
-            className="press bg-ink text-white font-extrabold rounded-full min-h-14 text-lg disabled:opacity-40">
+            className="press bg-solid text-on-solid font-extrabold rounded-full min-h-14 text-lg disabled:opacity-40">
             {busy ? 'One moment…' : mode === 'create' ? 'Create and open' : 'Ask to join'}
           </button>
-          <button type="button" onClick={() => { setMode(null); setError('') }} className="press font-extrabold text-ink-soft min-h-11">Back</button>
+          <button type="button" onClick={() => { setMode(null); setError('') }} className="press font-extrabold text-fg-soft min-h-11">Back</button>
         </form>
       )}
     </main>
