@@ -14,7 +14,7 @@ export function fmtTime(iso) {
 export const fmtDay = (iso) =>
   new Date(iso.slice(0, 10) + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })
 
-export const KIND_ICON = { medicine: '💊', meal: '🍽️', walk: '🚶', check: '🩺', appointment: '🗓️', chore: '🧹', bill: '🧾', other: '📌' }
+export const KIND_ICON = { medicine: 'pill', meal: 'bowl', walk: 'steps', check: 'heartbeat', appointment: 'calendar', chore: 'sparkle', bill: 'receipt', other: 'pin' }
 export const KINDS = Object.keys(KIND_ICON)
 
 // Helpers only see tasks assigned to them (contract).
@@ -27,24 +27,24 @@ export const upsert = (list, task) =>
 export function describeEvent(e) {
   const d = e.data || {}
   switch (e.type) {
-    case 'task.created': return ['➕', 'Task added']
-    case 'task.updated': return ['✏️', 'Task updated']
-    case 'task.reminded': return ['⏰', `Reminder sent (step ${d.step ?? 0})`]
-    case 'task.escalated': return ['🚨', `Escalated to ${(d.to || []).map(nameOf).join(', ') || 'family'}`]
-    case 'task.done': return ['✅', `Done by ${nameOf(d.by || e.actor_id)} (${d.source || e.source})`]
-    case 'task.missed': return ['❌', 'Task missed']
-    case 'sos': return ['🆘', `SOS from ${nameOf(d.by || e.actor_id)}`]
-    case 'band.heartbeat': return ['📡', 'Band online']
-    case 'band.obstacle': return ['⚠️', `Band: obstacle ahead (${d.distance_cm} cm)`]
-    case 'band.drop': return ['🪜', `Band: stairs / drop warning (${d.distance_cm} cm)`]
-    case 'shift.swap_requested': return ['🔁', 'Shift swap requested']
-    case 'shift.swap_accepted': return ['🤝', `Swap accepted by ${nameOf(d.by)}`]
-    case 'handover.created': return ['📋', 'Handover created']
-    case 'handover.acknowledged': return ['👍', `Handover taken by ${nameOf(d.by)}`]
-    case 'handover.overdue': return ['⏳', 'Handover overdue']
-    case 'reading.bp': return ['❤️', `BP ${d.sys}/${d.dia}`]
-    case 'reading.sugar': return ['🩸', `Sugar ${d.mg_dl} mg/dL`]
-    case 'note': return ['📝', d.text || 'Note']
-    default: return ['•', e.type]
+    case 'task.created': return ['plus', 'Task added']
+    case 'task.updated': return ['pencil', 'Task updated']
+    case 'task.reminded': return ['bell', `Reminder sent (step ${d.step ?? 0})`]
+    case 'task.escalated': return ['alert', `Escalated to ${(d.to || []).map(nameOf).join(', ') || 'family'}`]
+    case 'task.done': return ['checkCircle', `Done by ${nameOf(d.by || e.actor_id)} (${d.source || e.source})`]
+    case 'task.missed': return ['xCircle', 'Task missed']
+    case 'sos': return ['lifebuoy', `SOS from ${nameOf(d.by || e.actor_id)}`]
+    case 'band.heartbeat': return ['signal', 'Band online']
+    case 'band.obstacle': return ['alert', `Band: obstacle ahead (${d.distance_cm} cm)`]
+    case 'band.drop': return ['stairs', `Band: stairs / drop warning (${d.distance_cm} cm)`]
+    case 'shift.swap_requested': return ['swap', 'Shift swap requested']
+    case 'shift.swap_accepted': return ['link', `Swap accepted by ${nameOf(d.by)}`]
+    case 'handover.created': return ['clipboard', 'Handover created']
+    case 'handover.acknowledged': return ['thumb', `Handover taken by ${nameOf(d.by)}`]
+    case 'handover.overdue': return ['hourglass', 'Handover overdue']
+    case 'reading.bp': return ['heart', `BP ${d.sys}/${d.dia}`]
+    case 'reading.sugar': return ['drop', `Sugar ${d.mg_dl} mg/dL`]
+    case 'note': return ['note', d.text || 'Note']
+    default: return ['dot', e.type]
   }
 }
