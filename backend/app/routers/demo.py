@@ -12,6 +12,8 @@ router = APIRouter(prefix="/api/demo")
 
 @router.post("/reset")
 def reset():
+    # TODO(check later): Aditya's write_handover caches by "handover:{shift_id}". Shift ids restart after a reset,
+    # so a second demo run could show the previous run's handover text. Aditya is handling it; verify it's fixed.
     seeding.wipe_tables()
     band.clear()
     handover_svc.reminded.clear()
