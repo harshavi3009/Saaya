@@ -179,7 +179,11 @@ export async function handle(method, path, body, query = {}) {
     setTimeout(() => emit({ kind: 'alert', level: 2, title: `${t.title} not done`, body: 'Ma has not responded', task_id: t.id, to: ['rohan'] }), 3000)
     return delay(t)
   }
-  if (path === '/api/demo/end-shift') return delay({ ok: true })
+  if (path === '/api/demo/end-shift') {
+    const h = handovers[0]; Object.assign(h, { status: 'waiting', ack_at: null, created_at: nowIso() })
+    logEvent('handover.created', 'system', null, null, {}); emit({ kind: 'handover', handover: h })
+    return delay({ ok: true })
+  }
 
   throw new Error(`mock: no handler for ${method} ${path}`)
 }
