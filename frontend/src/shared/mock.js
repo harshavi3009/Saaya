@@ -146,9 +146,17 @@ export async function handle(method, path, body, query = {}) {
   }
 
   // ---- AI (Aditya's endpoints; example answers) ----
-  if (path === '/api/ai/ask')
-    return delay({ answer: 'Yes. Ma took her BP tablet at 8:04 today. The sugar check at 10:00 was missed.',
+  if (path === '/api/ai/ask') {
+    const q = (body.question || '').toLowerCase()
+    if (q.includes('who'))
+      return delay({ answer: 'Ma gave herself the BP tablet at 8:04 AM today using Elder Mode.', source_event_ids: [1], confidence: 'high', provider: 'cache' })
+    if (q.includes('week') || q.includes('miss'))
+      return delay({ answer: 'One task was missed today: the 10:00 sugar check. Nothing else was missed.', source_event_ids: [3, 4, 5], confidence: 'medium', provider: 'cache' })
+    if (q.includes('blood') || q.includes('weather'))
+      return delay({ answer: "I can't find that in the care log.", source_event_ids: [], confidence: 'low', provider: 'cache' })
+    return delay({ answer: 'Ma took her BP tablet at 8:04 today. The sugar check at 10:00 was missed.',
       source_event_ids: [1, 5], confidence: 'high', provider: 'cache' })
+  }
   if (path === '/api/ai/read-photo')
     return delay({ raw_text: 'Tab Amlodipine 5mg 1-0-0, Tab Thyroxine 50mcg 0-0-1', provider: 'cache', drafts: [
       { title: 'Amlodipine 5mg', kind: 'medicine', due_at: iso(today, 8, 0), repeat: 'daily', assignee_id: 'ma', notes: 'Morning', source: 'ai', created_by: 'priya', confidence: 'high', why: 'Read "1-0-0" = morning' },

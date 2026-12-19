@@ -7,7 +7,9 @@ import RosterScreen from './RosterScreen.jsx'
 import AlertsScreen from './AlertsScreen.jsx'
 import AddTaskScreen from './AddTaskScreen.jsx'
 import MoreScreen from './MoreScreen.jsx'
-import { EmptyState } from '../shared/ui'
+import AskScreen from './AskScreen.jsx'
+import InsightsScreen from './InsightsScreen.jsx'
+import CircleScreen from './CircleScreen.jsx'
 
 function Shell() {
   const { alert, dismissAlert, unseen, online } = useFamily()
@@ -30,7 +32,9 @@ function Shell() {
         <Route path="roster" element={<RosterScreen />} />
         <Route path="alerts" element={<AlertsScreen />} />
         <Route path="add" element={<AddTaskScreen />} />
-        <Route path="ask" element={<EmptyState icon="🚧" title="Ask" hint="Coming in Stage 4." />} />
+        <Route path="ask" element={<AskScreen />} />
+        <Route path="insights" element={<InsightsScreen />} />
+        <Route path="circle" element={<CircleScreen />} />
         <Route path="more" element={<MoreScreen />} />
       </Routes>
       <BottomNav items={nav} />
