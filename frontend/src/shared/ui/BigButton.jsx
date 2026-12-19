@@ -1,16 +1,24 @@
+import { ArrowIcon, CheckIcon } from './icons.jsx'
+
 const styles = {
-  primary: 'bg-brand-600 text-white active:bg-brand-700',
-  ok: 'bg-ok text-white active:opacity-90',
-  danger: 'bg-danger text-white active:opacity-90',
+  primary: ['bg-ink text-white', 'bg-white text-ink'],
+  ok: ['bg-mint text-ink', 'bg-ink text-white'],
+  danger: ['bg-danger text-white', 'bg-white text-danger'],
 }
 
-// Huge full-width button for the main action on a screen ("I've got it", "Mark done").
-export default function BigButton({ variant = 'primary', className = '', disabled, ...props }) {
+// Huge full-width pill for the main action ("I've got it", "Mark done").
+export default function BigButton({ variant = 'primary', className = '', disabled, children, ...props }) {
+  const [bar, dot] = styles[variant]
   return (
     <button
       disabled={disabled}
-      className={`w-full min-h-16 px-6 rounded-3xl text-xl font-bold shadow-sm transition disabled:opacity-50 ${styles[variant]} ${className}`}
+      className={`press w-full min-h-16 pl-7 pr-2 rounded-full text-xl font-extrabold flex items-center justify-between disabled:opacity-40 ${bar} ${className}`}
       {...props}
-    />
+    >
+      <span>{children}</span>
+      <span className={`w-12 h-12 rounded-full flex items-center justify-center ${dot}`}>
+        {variant === 'ok' ? <CheckIcon /> : <ArrowIcon />}
+      </span>
+    </button>
   )
 }

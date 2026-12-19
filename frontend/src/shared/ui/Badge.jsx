@@ -1,14 +1,15 @@
 const tones = {
-  neutral: 'bg-sand-100 text-sand-500',
-  brand: 'bg-brand-100 text-brand-700',
-  ok: 'bg-green-100 text-ok',
-  warn: 'bg-amber-100 text-warn',
-  danger: 'bg-red-100 text-danger',
+  neutral: 'bg-ink/8 text-ink-soft',
+  glass: 'bg-white/70 text-ink',
+  brand: 'bg-lilac-soft text-ink',
+  ok: 'bg-mint-soft text-ok',
+  warn: 'bg-sun-soft text-warn',
+  danger: 'bg-rose-soft text-danger',
 }
 
 export default function Badge({ tone = 'neutral', className = '', children }) {
   return (
-    <span className={`inline-block px-2.5 py-0.5 rounded-full text-sm font-medium ${tones[tone]} ${className}`}>
+    <span className={`inline-flex items-center px-3 py-1 rounded-full text-sm font-bold whitespace-nowrap ${tones[tone]} ${className}`}>
       {children}
     </span>
   )

@@ -1,28 +1,29 @@
 import { NavLink } from 'react-router-dom'
 
-// items: [{ to, label, icon, badge? }]
+// Floating dark pill. items: [{ to, label, Icon, badge? }]. The active tab becomes a white bubble.
 export default function BottomNav({ items }) {
   return (
-    <nav className="fixed bottom-0 inset-x-0 z-40 flex bg-white border-t border-sand-200 pb-[env(safe-area-inset-bottom)]">
-      {items.map((it) => (
-        <NavLink
-          key={it.to}
-          to={it.to}
-          className={({ isActive }) =>
-            `flex-1 flex flex-col items-center justify-center py-2 min-h-14 text-xs font-medium relative ${
-              isActive ? 'text-brand-600' : 'text-sand-500'
-            }`
-          }
-        >
-          <span className="text-2xl leading-none">{it.icon}</span>
-          <span>{it.label}</span>
-          {it.badge > 0 && (
-            <span className="absolute top-1 right-1/4 bg-danger text-white rounded-full text-[10px] min-w-4 h-4 px-1 flex items-center justify-center">
-              {it.badge}
-            </span>
-          )}
-        </NavLink>
-      ))}
+    <nav className="fixed bottom-4 inset-x-4 z-40 max-w-md mx-auto pb-[env(safe-area-inset-bottom)]">
+      <div className="bg-ink rounded-full p-2 flex items-center justify-between shadow-2xl animate-fade-up" style={{ animationDelay: '250ms' }}>
+        {items.map(({ to, label, Icon, badge }) => (
+          <NavLink key={to} to={to} aria-label={label} className="relative flex-1 flex justify-center">
+            {({ isActive }) => (
+              <span
+                className={`flex items-center justify-center rounded-full transition-all duration-300 ${
+                  isActive ? 'w-14 h-14 bg-white text-ink scale-105' : 'w-12 h-12 text-white/70'
+                }`}
+              >
+                <Icon size={isActive ? 26 : 24} />
+                {badge > 0 && (
+                  <span className="absolute top-0 right-[22%] bg-rose text-ink rounded-full text-[11px] font-extrabold min-w-5 h-5 px-1 flex items-center justify-center animate-pop">
+                    {badge}
+                  </span>
+                )}
+              </span>
+            )}
+          </NavLink>
+        ))}
+      </div>
     </nav>
   )
 }

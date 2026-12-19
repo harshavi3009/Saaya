@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import * as api from '../shared/api.js'
-import { Badge, Button, Card } from '../shared/ui'
+import { Badge, Card, SendIcon, SparkIcon } from '../shared/ui'
 import { useFamily } from './FamilyContext.jsx'
 import { describeEvent, fmtTime } from './util.js'
 
@@ -21,9 +21,9 @@ function Sources({ ids }) {
   if (!ids?.length) return null
   return (
     <div className="mt-2">
-      <button onClick={toggle} className="text-sm text-brand-700 underline">Based on {ids.length} event{ids.length > 1 ? 's' : ''} {open ? '▲' : '▼'}</button>
+      <button onClick={toggle} className="text-sm font-extrabold underline">Based on {ids.length} event{ids.length > 1 ? 's' : ''} {open ? '▲' : '▼'}</button>
       {open && (
-        <ul className="mt-1 text-sm text-sand-500 list-disc ml-5">
+        <ul className="mt-1 text-sm text-ink-soft list-disc ml-5">
           {(found || []).map((e) => (
             <li key={e.id}>{e.type === 'unknown' ? `Event #${e.id}` : `${describeEvent(e)[1]} (${fmtTime(e.at)})`}</li>
           ))}
@@ -57,33 +57,45 @@ export default function AskScreen() {
   }
 
   return (
-    <div className="flex flex-col h-[calc(100vh-5rem)]">
-      <div className="p-4 pb-2"><h1 className="text-2xl font-bold">Ask the care log</h1>
-        <p className="text-sand-500 text-sm">Answers come only from what was recorded.</p></div>
-      <div className="flex-1 overflow-y-auto px-4 flex flex-col gap-3">
+    <div className="flex flex-col h-[calc(100vh-6.5rem)]">
+      <div className="p-5 pb-2 animate-fade-up">
+        <h1 className="text-3xl font-black">Ask the care log</h1>
+        <p className="text-muted font-semibold text-sm">Answers come only from what was recorded.</p>
+      </div>
+      <div className="flex-1 overflow-y-auto px-5 flex flex-col gap-3 scrollbar-none">
         {chat.length === 0 && (
-          <div className="flex flex-col gap-2 mt-2">
-            {SUGGESTIONS.map((s) => <Button key={s} variant="secondary" className="text-left" onClick={() => ask(s)}>{s}</Button>)}
+          <div className="flex flex-col gap-2.5 mt-2">
+            {SUGGESTIONS.map((s, i) => (
+              <button key={s} onClick={() => ask(s)} style={{ animationDelay: `${i * 90}ms` }}
+                className={`press animate-fade-up text-left rounded-[1.5rem] p-4 font-extrabold text-lg ${['bg-sun', 'bg-sky', 'bg-rose'][i % 3]}`}>{s}</button>
+            ))}
           </div>
         )}
         {chat.map((m, i) => m.from === 'me' ? (
-          <div key={i} className="self-end max-w-[85%] bg-brand-600 text-white rounded-2xl rounded-br-sm px-4 py-2">{m.text}</div>
+          <div key={i} className="self-end max-w-[85%] bg-ink text-white rounded-[1.5rem] rounded-br-md px-5 py-3 font-bold animate-pop">{m.text}</div>
         ) : (
-          <Card key={i} className={`self-start max-w-[92%] ${m.error ? 'border-danger' : ''}`}>
-            <p>{m.text}</p>
-            {!m.error && <div className="flex gap-2 mt-2">
-              {m.confidence && <Badge tone={m.confidence === 'high' ? 'ok' : 'warn'}>{m.confidence} confidence</Badge>}
-              {m.provider && <Badge>{m.provider}</Badge>}
-            </div>}
-            <Sources ids={m.ids} />
-          </Card>
+          <div key={i} className="self-start max-w-[92%] flex gap-2 animate-pop">
+            <span className="w-9 h-9 rounded-full bg-lilac flex items-center justify-center shrink-0"><SparkIcon size={20} /></span>
+            <Card tone={m.error ? 'rose' : 'white'} className="!p-4 !rounded-[1.5rem] rounded-tl-md">
+              <p className="font-semibold leading-snug">{m.text}</p>
+              {!m.error && <div className="flex gap-2 mt-2 flex-wrap">
+                {m.confidence && <Badge tone={m.confidence === 'high' ? 'ok' : 'warn'}>{m.confidence} confidence</Badge>}
+                {m.provider && <Badge>{m.provider}</Badge>}
+              </div>}
+              <Sources ids={m.ids} />
+            </Card>
+          </div>
         ))}
-        {busy && <Card className="self-start text-sand-500">Thinking…</Card>}
+        {busy && (
+          <div className="self-start flex gap-1.5 bg-white rounded-full px-4 py-3 shadow-sm" role="status" aria-label="Thinking">
+            {[0, 1, 2].map((d) => <span key={d} className="w-2.5 h-2.5 rounded-full bg-lilac animate-float" style={{ animationDelay: `${d * 150}ms`, animationDuration: '1s' }} />)}
+          </div>
+        )}
         <div ref={end} />
       </div>
-      <form className="p-3 flex gap-2 border-t border-sand-200 bg-sand-50" onSubmit={(e) => { e.preventDefault(); ask(q) }}>
-        <input className="flex-1 min-h-12 px-4 rounded-2xl border border-sand-200 bg-white" placeholder="Ask about Ma's day…" value={q} onChange={(e) => setQ(e.target.value)} />
-        <Button type="submit" disabled={busy || !q.trim()}>Send</Button>
+      <form className="px-4 pt-3 pb-1 flex gap-2" onSubmit={(e) => { e.preventDefault(); ask(q) }}>
+        <input className="flex-1 min-h-14 px-5 rounded-full bg-white border-2 border-line font-semibold outline-none focus:border-ink" placeholder="Ask about Ma's day…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <button type="submit" disabled={busy || !q.trim()} aria-label="Send" className="press w-14 h-14 rounded-full bg-ink text-white flex items-center justify-center disabled:opacity-40"><SendIcon /></button>
       </form>
     </div>
   )

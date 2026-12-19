@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import * as api from '../shared/api.js'
 import { useLive } from '../shared/live.js'
-import { Badge, Button, Card, EmptyState, ErrorState, Spinner } from '../shared/ui'
+import { Avatar, Badge, Button, Card, EmptyState, ErrorState, PERSON_TONE, Spinner } from '../shared/ui'
 import { useFamily } from './FamilyContext.jsx'
 import { addDays, dateStr, fmtDay, fmtTime, nameOf } from './util.js'
+
+const CARD_TONE = { ma: 'rose', rohan: 'sun', priya: 'sky', amit: 'lilac', meena: 'mint' }
 
 export default function RosterScreen() {
   const { me } = useFamily()
@@ -24,53 +26,51 @@ export default function RosterScreen() {
 
   if (error && !shifts) return <ErrorState title="Can't load the roster" hint={error} onRetry={load} />
   if (!shifts) return <Spinner />
-  const shiftOf = (id) => shifts.find((s) => s.id === id)
   if (shifts.length === 0) return <EmptyState icon="📅" title="No shifts this week" hint="The roster is empty. Ask Rishi to load the seed data." />
+  const shiftOf = (id) => shifts.find((s) => s.id === id)
   const openFor = (id) => swaps.find((w) => w.shift_id === id)
   const days = [...new Set(shifts.map((s) => s.start.slice(0, 10)))].sort()
 
   return (
-    <div className="p-4 flex flex-col gap-4">
-      <h1 className="text-2xl font-bold">Roster</h1>
-      {error && <p className="text-danger text-sm">{error}</p>}
+    <div className="p-5 flex flex-col gap-5">
+      <h1 className="text-3xl font-black animate-fade-up">Roster</h1>
+      {error && <p className="text-danger text-sm font-semibold">{error}</p>}
 
-      <section>
-        <h2 className="font-semibold mb-2">Open swaps</h2>
-        {swaps.length === 0 ? <p className="text-sand-500 text-sm">No one is asking for a swap.</p> : (
-          <div className="flex flex-col gap-2">
-            {swaps.map((w) => {
-              const s = shiftOf(w.shift_id)
-              return (
-                <Card key={w.id} className="flex items-center gap-3">
-                  <div className="flex-1">
-                    <b>{nameOf(w.from_id)}</b> needs cover
-                    {s && <div className="text-sm text-sand-500">{fmtDay(s.start)} · {s.label} {fmtTime(s.start)}–{fmtTime(s.end)}</div>}
-                  </div>
-                  {w.from_id === me
-                    ? <Badge>Your request</Badge>
-                    : <Button onClick={() => act(() => api.acceptSwap(w.id, me))}>I'll take it</Button>}
-                </Card>
-              )
-            })}
-          </div>
-        )}
-      </section>
-
-      {days.map((day) => (
-        <section key={day}>
-          <h2 className="font-semibold mb-2">{fmtDay(day + 'T00:00:00')}</h2>
-          <div className="flex flex-col gap-2">
-            {shifts.filter((s) => s.start.startsWith(day)).sort((a, b) => a.start.localeCompare(b.start)).map((s) => (
-              <Card key={s.id} className={`flex items-center gap-3 ${s.person_id === me ? 'border-brand-600 bg-brand-50' : ''}`}>
-                <div className="flex-1">
-                  <div className="font-semibold">{nameOf(s.person_id)}{s.person_id === me && ' (you)'}</div>
-                  <div className="text-sm text-sand-500">{s.label} · {fmtTime(s.start)}–{fmtTime(s.end)}</div>
+      {swaps.length > 0 && (
+        <section className="flex flex-col gap-3">
+          <h2 className="text-xl font-black">Needs cover</h2>
+          {swaps.map((w, i) => {
+            const s = shiftOf(w.shift_id)
+            return (
+              <Card key={w.id} tone="ink" i={i} className="flex items-center gap-3">
+                <Avatar id={w.from_id} size={46} />
+                <div className="flex-1 min-w-0">
+                  <div className="font-extrabold">{nameOf(w.from_id)} needs cover</div>
+                  {s && <div className="text-sm text-white/70 font-semibold">{fmtDay(s.start)} · {s.label}</div>}
                 </div>
-                {openFor(s.id) ? <Badge tone="warn">Swap requested</Badge>
-                  : s.person_id === me && <Button variant="secondary" onClick={() => act(() => api.requestSwap(s.id, me))}>Request swap</Button>}
+                {w.from_id === me
+                  ? <Badge tone="glass">Your request</Badge>
+                  : <button className="press bg-mint text-ink font-extrabold rounded-full px-4 min-h-11" onClick={() => act(() => api.acceptSwap(w.id, me))}>I'll take it</button>}
               </Card>
-            ))}
-          </div>
+            )
+          })}
+        </section>
+      )}
+
+      {days.map((day, di) => (
+        <section key={day} className="flex flex-col gap-3">
+          <h2 className="text-xl font-black">{fmtDay(day + 'T00:00:00')}</h2>
+          {shifts.filter((s) => s.start.startsWith(day)).sort((a, b) => a.start.localeCompare(b.start)).map((s, i) => (
+            <Card key={s.id} tone={CARD_TONE[s.person_id] || 'lilac'} i={di + i} className="flex items-center gap-3">
+              <Avatar id={s.person_id} size={52} ring className="!bg-white/70" />
+              <div className="flex-1 min-w-0">
+                <div className="text-xl font-black leading-tight">{nameOf(s.person_id)}{s.person_id === me && ' (you)'}</div>
+                <div className="text-sm font-bold text-ink-soft">{s.label} · {fmtTime(s.start)}–{fmtTime(s.end)}</div>
+              </div>
+              {openFor(s.id) ? <Badge tone="glass">Swap asked</Badge>
+                : s.person_id === me && <Button variant="primary" className="!min-h-10 !px-4 text-sm" onClick={() => act(() => api.requestSwap(s.id, me))}>Swap</Button>}
+            </Card>
+          ))}
         </section>
       ))}
     </div>

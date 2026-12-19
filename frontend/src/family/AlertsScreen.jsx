@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import * as api from '../shared/api.js'
 import { useLive } from '../shared/live.js'
-import { Card, EmptyState, ErrorState, Spinner } from '../shared/ui'
+import { Avatar, Card, EmptyState, ErrorState, Spinner } from '../shared/ui'
 import { useFamily } from './FamilyContext.jsx'
 import { describeEvent, fmtTime, nameOf } from './util.js'
+
+const SERIOUS = ['sos', 'task.missed', 'band.drop', 'task.escalated']
+const GOOD = ['task.done', 'handover.acknowledged', 'shift.swap_accepted']
 
 // Feed of everything that happened (events log), newest first.
 export default function AlertsScreen() {
@@ -20,21 +23,22 @@ export default function AlertsScreen() {
   if (error && !events) return <ErrorState title="Can't load alerts" hint={error} onRetry={load} />
   if (!events) return <Spinner />
   return (
-    <div className="p-4 flex flex-col gap-3">
-      <h1 className="text-2xl font-bold">Alerts</h1>
+    <div className="p-5 flex flex-col gap-4">
+      <h1 className="text-3xl font-black animate-fade-up">Alerts</h1>
       {events.length === 0 ? <EmptyState icon="🌿" title="All quiet" hint="Nothing has happened yet." /> : (
-        <ul className="flex flex-col gap-2">
-          {events.map((e) => {
+        <ul className="flex flex-col gap-2.5">
+          {events.map((e, i) => {
             const [icon, text] = describeEvent(e)
-            const serious = ['sos', 'task.missed', 'band.drop', 'task.escalated'].includes(e.type)
+            const tone = SERIOUS.includes(e.type) ? 'rose' : GOOD.includes(e.type) ? 'mint' : 'white'
             return (
               <li key={e.id}>
-                <Card className={`flex gap-3 items-start ${serious ? 'border-danger' : ''}`}>
-                  <span className="text-2xl">{icon}</span>
-                  <div className="flex-1">
-                    <div className="font-medium">{text}</div>
-                    <div className="text-sm text-sand-500">{fmtTime(e.at)} · {e.source}{e.actor_id && ` · ${nameOf(e.actor_id)}`}</div>
+                <Card tone={tone} i={Math.min(i, 8)} className="!p-4 flex gap-3 items-center">
+                  <span className="w-12 h-12 rounded-full bg-white/70 flex items-center justify-center text-2xl shrink-0">{icon}</span>
+                  <div className="flex-1 min-w-0">
+                    <div className="font-extrabold leading-snug">{text}</div>
+                    <div className="text-sm font-semibold text-ink-soft/80">{fmtTime(e.at)} · {e.source}{e.actor_id && ` · ${nameOf(e.actor_id)}`}</div>
                   </div>
+                  {e.actor_id && <Avatar id={e.actor_id} size={32} />}
                 </Card>
               </li>
             )
