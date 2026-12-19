@@ -1,0 +1,7 @@
+fastapi
+uvicorn[standard]
+sqlmodel
+python-dotenv
+httpx
+openai
+python-multipart
