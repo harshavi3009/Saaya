@@ -1,9 +1,9 @@
 import { ArrowIcon, CheckIcon } from './icons.jsx'
 
 const styles = {
-  primary: ['bg-ink text-white', 'bg-white text-ink'],
-  ok: ['bg-mint text-ink', 'bg-ink text-white'],
-  danger: ['bg-danger text-white', 'bg-white text-danger'],
+  primary: ['bg-solid text-on-solid', 'bg-on-solid text-solid'],
+  ok: ['bg-mint text-ink', 'bg-solid text-on-solid'],
+  danger: ['bg-danger text-white', 'bg-surface text-danger'],
 }
 
 // Huge full-width pill for the main action ("I've got it", "Mark done").

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import * as api from '../shared/api.js'
-import { Avatar, BackLink, Badge, Button, Card, Spinner } from '../shared/ui'
+import { Avatar, BackLink, Badge, Button, Card, Glyph, Spinner } from '../shared/ui'
 import { useFamily } from './FamilyContext.jsx'
 import { fmtDay, fmtTime, nameOf } from './util.js'
 
@@ -64,16 +64,16 @@ export default function InsightsScreen() {
 
       <Block title="Gaps in the roster" state={gaps} retry={rGaps}>{(d) => (
         <div className="flex flex-col gap-3">
-          {d.gaps.length === 0 && d.clashes.length === 0 && <Card tone="mint" className="font-extrabold">No gaps or clashes this week 🎉</Card>}
+          {d.gaps.length === 0 && d.clashes.length === 0 && <Card tone="mint" className="font-extrabold">No gaps or clashes this week</Card>}
           {d.gaps.map((g, i) => (
             <Card key={i} tone="sun" i={i}>
               <div className="font-black text-lg leading-snug">{g.message}</div>
               <div className="text-sm font-bold text-ink-soft">{fmtDay(g.start)} · {fmtTime(g.start)}–{fmtTime(g.end)}</div>
-              {assigned[i] ? <p className="font-black mt-3 animate-pop">Assigned to {nameOf(g.suggested_person_id)} ✓</p>
+              {assigned[i] ? <p className="font-black mt-3 animate-pop">Assigned to {nameOf(g.suggested_person_id)}</p>
                 : g.suggested_person_id && <Button className="mt-3" onClick={() => assign(g, i)}>Assign to {nameOf(g.suggested_person_id)}</Button>}
             </Card>
           ))}
-          {d.clashes.map((c, i) => <Card key={'c' + i} tone="sun" className="font-bold">⚠️ {c.message}</Card>)}
+          {d.clashes.map((c, i) => <Card key={'c' + i} tone="sun" className="font-bold"><span className="inline-flex items-center gap-2"><Glyph name="alert" size={18} /> {c.message}</span></Card>)}
         </div>)}</Block>
 
       <Block title="Patterns" state={patterns} retry={rPat}>{(d) => (
@@ -96,7 +96,7 @@ export default function InsightsScreen() {
               </div>
             ))}
           </div>
-          {d.suggestion && <p className="mt-4 font-bold bg-lilac-soft rounded-2xl p-4 leading-snug">💡 {d.suggestion}</p>}
+          {d.suggestion && <p className="mt-4 font-bold bg-lilac-soft rounded-2xl p-4 leading-snug"><span className="inline-flex items-start gap-2"><Glyph name="bulb" size={20} className="shrink-0 mt-0.5 text-lilac" /> {d.suggestion}</span></p>}
         </Card>)}</Block>
     </div>
   )

@@ -1,30 +1,13 @@
 import React from 'react'
 
 export default function LanguageToggle({ lang, onChange }) {
+  const b = (code, label) => (
+    <button onClick={() => onChange(code)} aria-pressed={lang === code}
+      className={`px-4 min-h-11 rounded-full text-base font-bold transition-all ${lang === code ? 'bg-accent text-ink' : 'text-fg-soft'}`}>{label}</button>
+  )
   return (
-    <div className="relative inline-flex items-center p-1 bg-lilac-soft rounded-xl" role="group" aria-label="Language selection">
-      <button
-        onClick={() => onChange('en')}
-        className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-all ${
-          lang === 'en'
-            ? 'bg-white text-ink shadow-sm'
-            : 'text-muted hover:text-ink'
-        }`}
-        aria-pressed={lang === 'en'}
-      >
-        EN
-      </button>
-      <button
-        onClick={() => onChange('hi')}
-        className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-all ${
-          lang === 'hi'
-            ? 'bg-white text-ink shadow-sm'
-            : 'text-muted hover:text-ink'
-        }`}
-        aria-pressed={lang === 'hi'}
-      >
-        हिंदी
-      </button>
+    <div className="inline-flex items-center p-1 bg-surface border border-line rounded-full" role="group" aria-label="Language selection">
+      {b('en', 'EN')}{b('hi', 'हिंदी')}
     </div>
   )
 }
