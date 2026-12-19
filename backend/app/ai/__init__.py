@@ -1,4 +1,4 @@
-"""AI module - A1: client, A2: util with cache, A3: endpoints, A4: handover writer, A5: photo reader, A6: voice task."""
+"""AI module - A1 client, A2 util + cache, A4 handover, A5 photo, A6 voice, A7 ask, A9-A12 insights."""
 from .client import chat, vision
 from .util import (
     cache_get, cache_set, cache_get_or_none,
@@ -12,6 +12,8 @@ from .util import (
 from .handover import write_handover
 from .photo import read_photo, read_photo_bytes
 from .voice import voice_to_task
+from .ask import ask
+from . import insights
 
 __all__ = [
     "chat", "vision",
@@ -25,4 +27,5 @@ __all__ = [
     "write_handover",
     "read_photo", "read_photo_bytes",
     "voice_to_task",
+    "ask", "insights",
 ]

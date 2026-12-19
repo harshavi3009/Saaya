@@ -1,159 +1,105 @@
-"""A6: Voice note → TaskDraft.
+"""A6: Voice note -> one TaskDraft.
 
-Converts transcribed voice text into a TaskDraft using LLM.
-Python handles defaults (assignee = on-duty person), model writes the draft.
+Python supplies the facts (now, people, on-duty person); the model fills the draft; Python cleans it.
+Default assignee = on-duty person. Order: AI -> plain keyword/time parsing. Never raises.
+(No cache here: a cached draft for a different sentence would be wrong.)
 """
-from typing import Dict, Any, Optional
-import json
-from datetime import datetime
+import re
+from datetime import datetime, timedelta
+from typing import Any, Dict, Optional
 
-from .client import chat
-from .util import (
-    cache_get, cache_set,
-    TaskDraft, VoiceTaskResponse, validate_response,
-)
-from ..db import get_session
-from ..models import Shift
-from ..services.roster import on_duty_id
-from sqlmodel import select
+from .util import RULES, ask_json, clean_draft, guess_kind, people_names, person_id
 
 
-SYSTEM_PROMPT = (
-    "You are Saaya, an AI assistant for family elder care. "
-    "Convert a voice note into a single task draft. "
-    "Return ONLY valid JSON matching the exact schema. "
-    "Use ONLY facts from the voice note. Never invent details. "
-    "If uncertain, set confidence to 'low' and explain in 'why'."
-)
-
-USER_PROMPT = (
-    "Voice note: \"{text}\"\n"
-    "Speaker: {by}\n"
-    "Current date/time: {now}\n"
-    "On-duty person: {on_duty}\n\n"
-    "Extract task details:\n"
-    "- title: brief task name (e.g., 'Give Ma evening BP tablet')\n"
-    "- kind: medicine|meal|walk|check|appointment|chore|bill|other\n"
-    "- due_at: ISO datetime (use current date if not specified, default 08:00 for time)\n"
-    "- repeat: 'none' | 'daily' | 'weekly' (default 'none')\n"
-    "- assignee_id: person responsible (default: on-duty person)\n"
-    "- notes: extra details from voice note\n"
-    "- confidence: 'high' | 'low'\n"
-    "- why: what in the voice note supports this\n\n"
-    "Return JSON with single field: draft (object with above fields)."
-)
-
-
-def _extract_json(text: str) -> Dict[str, Any]:
-    """Extract JSON from text, handling markdown code blocks."""
-    if "```json" in text:
-        start = text.find("```json") + 7
-        end = text.find("```", start)
-        if end > start:
-            return json.loads(text[start:end].strip())
-    elif "```" in text:
-        start = text.find("```") + 3
-        end = text.find("```", start)
-        if end > start:
-            return json.loads(text[start:end].strip())
-    return json.loads(text)
-
-
-def _get_on_duty() -> str:
-    """Get current on-duty person ID from DB."""
+def _on_duty(session) -> Optional[str]:
     try:
-        session = next(get_session())
-        return on_duty_id(session) or "priya"
+        from ..services.roster import on_duty_id
+        return on_duty_id(session)
     except Exception:
-        return "priya"
+        return None
 
 
-def voice_to_task(text: str, by: str) -> Dict[str, Any]:
-    """
-    Convert voice note text to a TaskDraft.
-    Returns dict with: draft (TaskDraft), provider (str)
-    """
-    cache_key = f"voice:{by}:{hash(text)}"
-    cached = cache_get(cache_key)
-    if cached:
-        cached["provider"] = "cache"
-        return cached
-
-    on_duty = _get_on_duty()
-    now = datetime.now().replace(microsecond=0).isoformat()
-    
-    prompt = USER_PROMPT.format(
-        text=text,
-        by=by,
-        now=now,
-        on_duty=on_duty,
-    )
-    
-    messages = [
-        {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "user", "content": prompt},
-    ]
+def voice_to_task(text: str, by: str, session=None) -> Dict[str, Any]:
+    """{"draft": TaskDraft, "provider": str}. Never raises."""
+    text = (text or "").strip()
+    people = people_names(session) if session is not None else {}
+    on_duty = _on_duty(session) if session is not None else None
+    default_assignee = on_duty or by or None
+    now = datetime.now().replace(microsecond=0)
+    default_due = _parse_when(text, now)
 
     try:
-        response_text, provider = chat(messages, json_mode=False)
-        data = _extract_json(response_text)
-        draft_data = data.get("draft", {})
-        
-        # Apply defaults
-        if "assignee_id" not in draft_data or not draft_data["assignee_id"]:
-            draft_data["assignee_id"] = on_duty
-        if "repeat" not in draft_data:
-            draft_data["repeat"] = "none"
-        if "due_at" not in draft_data:
-            draft_data["due_at"] = now
-        
-        # Validate draft
-        draft = TaskDraft(**draft_data)
-        
-        result = {
-            "draft": draft.model_dump(),
-            "provider": provider,
-        }
-        
-        validated = validate_response("voice-task", result)
-        cache_set(cache_key, validated.model_dump_json(), provider)
-        return validated.model_dump() | {"provider": provider}
-        
+        names = ", ".join(f"{pid} = {name}" for pid, name in people.items()) or "unknown"
+        data, provider = ask_json([
+            {"role": "system", "content": "You are Saaya. Turn a family member's voice note into ONE task "
+                                          "for the care plan of their elder, Ma. " + RULES},
+            {"role": "user", "content": (
+                f"Voice note from {by}: \"{text}\"\n"
+                f"Now: {now.isoformat()} ({now:%A})\n"
+                f"People (id = name): {names}\n"
+                f"On duty now: {on_duty or 'nobody'}\n\n"
+                "Reply with ONLY JSON: {\"draft\": {\"title\", \"kind\", \"due_at\", \"repeat\", \"assignee_id\", "
+                "\"notes\", \"confidence\", \"why\"}}\n"
+                "title: short, e.g. \"Give Ma her BP tablet\". kind: medicine|meal|walk|check|appointment|chore|bill|other. "
+                "due_at: ISO time; if no time is said use the next sensible time. repeat: none|daily|weekly. "
+                "assignee_id: a person id from the list; if nobody is named use the on-duty person. "
+                "confidence: high if the note is clear, else low. why: the words that support it.")},
+        ], check=lambda d: d["draft"]["title"])
+        draft = clean_draft(data.get("draft"), default_due, default_assignee, people, text)
+        return {"draft": draft, "provider": provider}
     except Exception as e:
-        # Fallback: create basic draft from text
-        fallback = _fallback_draft(text, by, on_duty)
-        result = {"draft": fallback, "provider": "fallback"}
-        cache_set(cache_key, json.dumps(result), "fallback")
-        return result
+        print(f"[ai] voice-task falls back: {e}")
+        return {"draft": _fallback_draft(text, by, default_assignee, default_due, people), "provider": "fallback"}
 
 
-def _fallback_draft(text: str, by: str, on_duty: str) -> Dict[str, Any]:
-    """Create basic draft from voice text without LLM."""
-    # Simple keyword-based kind detection
-    text_lower = text.lower()
-    if any(w in text_lower for w in ["medicine", "tablet", "pill", "med", "dose"]):
-        kind = "medicine"
-    elif any(w in text_lower for w in ["food", "meal", "breakfast", "lunch", "dinner", "eat"]):
-        kind = "meal"
-    elif any(w in text_lower for w in ["walk", "walking"]):
-        kind = "walk"
-    elif any(w in text_lower for w in ["check", "bp", "blood pressure", "sugar", "glucose"]):
-        kind = "check"
-    elif any(w in text_lower for w in ["appointment", "doctor", "clinic", "hospital"]):
-        kind = "appointment"
+def _parse_when(text: str, now: datetime) -> str:
+    """'8 pm', '8:30 am', '20:00', 'tomorrow', 'tonight', 'morning' -> ISO. Default: next full hour."""
+    t = text.lower()
+    day = now.date() + timedelta(days=1) if "tomorrow" in t else now.date()
+    hour = minute = None
+    m = re.search(r"\b(\d{1,2})(?::|\.)?(\d{2})?\s*(am|pm|a\.m\.|p\.m\.)", t)
+    if m:
+        hour, minute = int(m.group(1)) % 12, int(m.group(2) or 0)
+        if m.group(3).startswith("p"):
+            hour += 12
     else:
-        kind = "chore"
-    
-    now = datetime.now().replace(microsecond=0).isoformat()
-    
-    draft = TaskDraft(
-        title=text[:80],
-        kind=kind,
-        due_at=now,
-        repeat="none",
-        assignee_id=on_duty,
-        notes=f"From voice note by {by}: {text}",
-        confidence="low",
-        why="Fallback: created from keywords in voice note",
-    )
-    return draft.model_dump()
+        m = re.search(r"\b([01]?\d|2[0-3]):([0-5]\d)\b", t)
+        if m:
+            hour, minute = int(m.group(1)), int(m.group(2))
+        elif "morning" in t:
+            hour, minute = 8, 0
+        elif "afternoon" in t:
+            hour, minute = 14, 0
+        elif "evening" in t:
+            hour, minute = 18, 0
+        elif "night" in t:
+            hour, minute = 21, 0
+    if hour is None:
+        nxt = (now + timedelta(hours=1)).replace(minute=0, second=0)
+        return nxt.isoformat() if "tomorrow" not in t else f"{day.isoformat()}T08:00:00"
+    when = datetime.combine(day, datetime.min.time()).replace(hour=hour, minute=minute)
+    if when < now and "tomorrow" not in t and "today" not in t:
+        when += timedelta(days=1)    # "8 am" said in the evening means tomorrow
+    return when.isoformat()
+
+
+def _fallback_draft(text: str, by: str, assignee: Optional[str], due: str, people: Dict[str, str]) -> dict:
+    """Plain Python draft from keywords (used when every AI provider fails)."""
+    named = None
+    for word in re.findall(r"[A-Za-z]+", text):
+        pid = person_id(word, people, None)
+        if pid and pid != "ma":
+            named = pid
+            break
+    t = text.lower()
+    repeat = "daily" if re.search(r"\b(every ?day|daily)\b", t) else "weekly" if "every week" in t else "none"
+    return clean_draft({
+        "title": text[:80] or "New task",
+        "kind": guess_kind(text),
+        "due_at": due,
+        "repeat": repeat,
+        "assignee_id": named or assignee,
+        "notes": f"From voice note by {by}: {text}",
+        "confidence": "low",
+        "why": "Made without AI from the words in the note; please check it.",
+    }, due, assignee, people, text)
