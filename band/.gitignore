@@ -1,0 +1,4 @@
+# Wi-Fi password + server IP live here (copy from secrets.example.h)
+saaya_band/secrets.h
+# Serial logs recorded while walking (Y8)
+*.csv
