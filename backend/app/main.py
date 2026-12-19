@@ -4,46 +4,14 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from sqlmodel import Session, select
-
-from .db import create_db, engine
-from .models import ElderProfile, Person
-from .routers import band, core, handovers, roster, tasks_extra, ai
-from .services import escalation, live
-
-PEOPLE = [
-    ("ma", "Ma (Sunita Sharma)", "elder"),
-    ("rohan", "Rohan", "lead"),
-    ("priya", "Priya", "caregiver"),
-    ("amit", "Amit", "caregiver"),
-    ("meena", "Meena", "helper"),
-]
-
-
-def seed_if_empty() -> None:
-    with Session(engine) as session:
-        if session.exec(select(Person)).first():
-            return
-    try:
-        from . import seed  # Tanishka's module; may not exist yet
-        seed.load()
-        return
-    except ImportError:
-        pass
-    except Exception as e:  # seed exists but broke: don't crash the server
-        print(f"[seed] load() failed, adding the 5 people only: {e}")
-    with Session(engine) as session:
-        if not session.exec(select(Person)).first():
-            for pid, name, role in PEOPLE:
-                session.add(Person(id=pid, name=name, role=role))
-            session.add(ElderProfile(elder_id="ma", age=72))
-            session.commit()
-
+from .db import create_db
+from .routers import band, core, demo, handovers, roster, tasks_extra, ai
+from .services import escalation, live, seeding
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     create_db()
-    seed_if_empty()
+    seeding.seed_if_empty()
     live.set_loop(asyncio.get_running_loop())
     loop_task = asyncio.create_task(escalation.run_loop())
     yield
@@ -52,7 +20,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Saaya API", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
-for r in (core, tasks_extra, roster, handovers, band, ai):
+for r in (core, tasks_extra, roster, handovers, band, ai, demo):
     app.include_router(r.router)
 
 
