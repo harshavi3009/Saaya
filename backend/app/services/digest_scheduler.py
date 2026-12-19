@@ -8,18 +8,22 @@ import os
 from datetime import datetime, timedelta
 from typing import List
 
-from ..db import get_session
+from sqlmodel import Session, select
+
+from ..db import engine
 from ..models import Person, Task, Event
 from ..notify import send_digest
-from . import handover  # uses write_handover
 
 logger = logging.getLogger(__name__)
 
 
 async def generate_nightly_digest() -> str:
     """Generate the nightly digest text using AI handover logic."""
-    session = next(get_session())
+    with Session(engine) as session:
+        return _build_digest(session)
 
+
+def _build_digest(session) -> str:
     # Get today's tasks
     today = datetime.now().date().isoformat()
     tasks = session.exec(select(Task).where(Task.due_at.startswith(today))).all()
@@ -33,20 +37,20 @@ async def generate_nightly_digest() -> str:
 
     # Build digest text
     lines = [
-        f"📋 <b>Nightly Digest - {datetime.now().strftime('%A, %d %b %Y')}</b>",
+        f"📋 Nightly Digest - {datetime.now().strftime('%A, %d %b %Y')}",
         "",
-        f"✅ <b>Done ({len(done)})</b>",
+        f"✅ Done ({len(done)})",
     ]
     for t in done[:10]:
         lines.append(f"  • {t.title} ({t.due_at[11:16]})")
 
     lines.append("")
-    lines.append(f"❌ <b>Missed ({len(missed)})</b>")
+    lines.append(f"❌ Missed ({len(missed)})")
     for t in missed[:10]:
         lines.append(f"  • {t.title} ({t.due_at[11:16]})")
 
     lines.append("")
-    lines.append(f"⏳ <b>Pending ({len(pending)})</b>")
+    lines.append(f"⏳ Pending ({len(pending)})")
     for t in pending[:10]:
         lines.append(f"  • {t.title} ({t.due_at[11:16]})")
 

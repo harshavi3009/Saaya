@@ -1,151 +1,114 @@
+"""Telegram bridge (T8): polls getUpdates; a family member replying "done" marks the task that is
+currently escalating to them as done (source "telegram"), through the same service as the Done endpoint.
+Runs as a background task in the app lifespan. Never raises, never blocks the event loop.
 """
-Telegram Bridge - polls getUpdates for replies like "done" and marks tasks as done.
-Runs as a background task in the FastAPI lifespan.
-"""
-
 import asyncio
 import logging
 import os
-import requests
-from datetime import datetime
 from typing import Optional
 
-from ..db import get_session
-from ..models import Task, Event, Person, to_dict
-from ..services.live import broadcast, log_event
-from ..notify import send
+import httpx
+from sqlmodel import Session, select
+
+from ..db import engine
+from ..models import Event, Task
+from . import tasks as tasks_svc
 
 logger = logging.getLogger(__name__)
 
-_BOT_TOKEN: Optional[str] = None
-_LAST_UPDATE_ID: int = 0
+DONE_WORDS = {"done", "✅ done", "done ✅", "✅", "डन", "पूरा", "हो गया"}
+_last_update_id = 0
 
 
-def _load_bot_token() -> Optional[str]:
-    global _BOT_TOKEN
-    if _BOT_TOKEN is None:
-        _BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
-    return _BOT_TOKEN
+def _token() -> str:
+    return os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 
 
-async def poll_telegram_updates():
-    """Poll Telegram for new messages and process 'done' replies."""
-    token = _load_bot_token()
-    if not token:
-        logger.info("No TELEGRAM_BOT_TOKEN set; telegram bridge disabled")
-        return
-
-    url = f"https://api.telegram.org/bot{token}/getUpdates"
-    params = {"offset": _LAST_UPDATE_ID + 1, "timeout": 30}
-
-    try:
-        resp = requests.get(url, params=params, timeout=35)
-        resp.raise_for_status()
-        data = resp.json()
-
-        for update in data.get("result", []):
-            _LAST_UPDATE_ID = max(_LAST_UPDATE_ID, update["update_id"])
-            await process_update(update)
-
-    except requests.RequestException as e:
-        logger.error(f"Telegram getUpdates failed: {e}")
-    except Exception as e:
-        logger.error(f"Telegram bridge error: {e}")
-
-
-async def process_update(update: dict):
-    """Process a single Telegram update."""
-    message = update.get("message") or update.get("edited_message")
-    if not message:
-        return
-
-    chat_id = message.get("chat", {}).get("id")
-    text = message.get("text", "").strip().lower()
-
-    if not chat_id or not text:
-        return
-
-    # Find person by chat_id
-    person_id = get_person_by_chat_id(chat_id)
-    if not person_id:
-        logger.warning(f"Unknown chat_id: {chat_id}")
-        return
-
-    # Handle "done" reply
-    if text in ("done", "✅ done", "done ✅", "डन", "पूरा"):
-        await handle_done_reply(person_id)
-    elif text in ("help", "?", "commands"):
-        await send_help(person_id)
-
-
-def get_person_by_chat_id(chat_id: int) -> Optional[str]:
-    """Map chat_id to person_id using TELEGRAM_CHAT_IDS env var."""
-    chat_map_str = os.getenv("TELEGRAM_CHAT_IDS", "")
-    for pair in chat_map_str.split(","):
-        pair = pair.strip()
+def person_for_chat(chat_id) -> Optional[str]:
+    """Map a Telegram chat id to a person id using TELEGRAM_CHAT_IDS (rohan=123,priya=456)."""
+    for pair in os.getenv("TELEGRAM_CHAT_IDS", "").split(","):
         if "=" in pair:
-            person_id, cid = pair.split("=", 1)
-            try:
-                if int(cid.strip()) == chat_id:
-                    return person_id.strip()
-            except ValueError:
-                pass
+            pid, cid = pair.split("=", 1)
+            if cid.strip() == str(chat_id):
+                return pid.strip()
     return None
 
 
-async def handle_done_reply(person_id: str):
-    """Handle a 'done' reply from a caregiver - mark the task escalating to them as done."""
-    from sqlmodel import Session, select
+def _reply(person_id: str, text: str) -> None:
+    try:
+        from ..notify import send
+        send(person_id, text)
+    except Exception as e:
+        logger.warning("Telegram reply failed: %s", e)
 
-    session = next(get_session())
 
-    # Find the task currently in reminding/escalated state assigned to this person
-    # Priority: reminding -> escalated step 2+ to this person
-    tasks = session.exec(select(Task).where(
-        Task.assignee_id == person_id,
-        Task.status.in_(["reminding", "pending"])
-    ).order_by(Task.due_at)).all()
+def find_task_for(session: Session, person_id: str) -> Optional[Task]:
+    """The open task most recently escalated to this person; else any task currently reminding."""
+    events = session.exec(select(Event).where(Event.type == "task.escalated").order_by(Event.id.desc()).limit(50)).all()
+    for ev in events:
+        if person_id in (ev.data or {}).get("to", []) and ev.task_id:
+            task = session.get(Task, ev.task_id)
+            if task and task.status in ("reminding", "missed"):
+                return task
+    return session.exec(select(Task).where(Task.status == "reminding").order_by(Task.due_at)).first()
 
-    if not tasks:
-        # No pending tasks for this person
-        await send(person_id, "No pending tasks to mark done.")
+
+def handle_done(person_id: str) -> str:
+    """Blocking DB work; call via asyncio.to_thread. Returns the reply text."""
+    with Session(engine) as session:
+        task = find_task_for(session, person_id)
+        if not task:
+            return "Nothing is waiting to be marked done right now."
+        title = task.title
+        tasks_svc.mark_done(session, task.id, person_id, "telegram")
+    return f"✅ Marked {title} as done. Thank you!"
+
+
+async def process_update(update: dict) -> None:
+    message = update.get("message") or update.get("edited_message") or {}
+    chat_id = (message.get("chat") or {}).get("id")
+    text = (message.get("text") or "").strip().lower()
+    if not chat_id or not text:
         return
-
-    # Mark the earliest due task as done
-    task = tasks[0]
-    task.status = "done"
-    task.done_at = datetime.now().isoformat()
-    task.done_by = person_id
-    session.add(task)
-    session.commit()
-
-    # Log event
-    log_event("task.done", "telegram", actor_id=person_id, task_id=task.id, data={"by": person_id, "source": "telegram"})
-
-    # Broadcast update
-    broadcast({"kind": "task", "task": to_dict(task)})
-
-    # Stop escalation for this task (handled by escalation loop checking status)
-    await send(person_id, f"✅ Marked <b>{task.title}</b> as done via Telegram.")
+    person_id = person_for_chat(chat_id)
+    if not person_id:
+        logger.warning("Telegram message from unknown chat id %s", chat_id)
+        return
+    if text in DONE_WORDS:
+        reply = await asyncio.to_thread(handle_done, person_id)
+    elif text in ("help", "?", "/help", "/start"):
+        reply = "Saaya bot: reply \"done\" to mark the task you were alerted about as done."
+    else:
+        return
+    await asyncio.to_thread(_reply, person_id, reply)
 
 
-async def send_help(person_id: str):
-    """Send help message with available commands."""
-    await send(person_id, "🤖 <b>Saaya Bot Commands</b>\n\n"
-                         "• <b>done</b> - Mark current task as done\n"
-                         "• <b>help</b> - Show this message")
+async def poll_once(client: httpx.AsyncClient) -> None:
+    global _last_update_id
+    resp = await client.get(f"https://api.telegram.org/bot{_token()}/getUpdates",
+                            params={"offset": _last_update_id + 1, "timeout": 20})
+    resp.raise_for_status()
+    for update in resp.json().get("result", []):
+        _last_update_id = max(_last_update_id, update["update_id"])  # advance first: never reprocess
+        try:
+            await process_update(update)
+        except Exception:
+            logger.exception("Telegram update failed")
 
 
-async def run_telegram_bridge():
-    """Main loop for telegram bridge - runs in background."""
-    logger.info("Starting Telegram bridge...")
-    while True:
-        await poll_telegram_updates()
-        await asyncio.sleep(2)  # Small delay between polls
-
-
-# For manual testing
-if __name__ == "__main__":
-    import sys
-    logging.basicConfig(level=logging.INFO)
-    asyncio.run(run_telegram_bridge())
+async def run_telegram_bridge() -> None:
+    if not _token():
+        logger.info("No TELEGRAM_BOT_TOKEN set; Telegram bridge not started")
+        return
+    logger.info("Telegram bridge started")
+    async with httpx.AsyncClient(timeout=35) as client:
+        while True:
+            try:
+                await poll_once(client)
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                logger.error("Telegram getUpdates failed: %s", e)
+                await asyncio.sleep(5)
+            else:
+                await asyncio.sleep(1)
