@@ -76,8 +76,9 @@ def voice_to_task(text: str, by: str) -> Dict[str, Any]:
     cache_key = f"voice:{by}:{hash(text)}"
     cached = cache_get(cache_key)
     if cached:
-        cached["provider"] = "cache"
-        return cached
+        data = cached["data"]
+        data["provider"] = "cache"
+        return data
 
     on_duty = _get_on_duty()
     now = datetime.now().replace(microsecond=0).isoformat()
@@ -116,14 +117,15 @@ def voice_to_task(text: str, by: str) -> Dict[str, Any]:
         }
         
         validated = validate_response("voice-task", result)
-        cache_set(cache_key, validated.model_dump_json(), provider)
-        return validated.model_dump() | {"provider": provider}
+        validated_dict = validated.model_dump()
+        cache_set(cache_key, validated_dict, provider)
+        return validated_dict | {"provider": provider}
         
     except Exception as e:
         # Fallback: create basic draft from text
         fallback = _fallback_draft(text, by, on_duty)
         result = {"draft": fallback, "provider": "fallback"}
-        cache_set(cache_key, json.dumps(result), "fallback")
+        cache_set(cache_key, result, "fallback")
         return result
 
 

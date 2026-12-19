@@ -6,24 +6,24 @@ from pydantic import BaseModel, ValidationError
 
 # ---- tiny in-memory cache: last good answer per feature ----
 # key: feature name (e.g., "handover", "ask", "read-photo", "voice-task", "gaps", "digest", "patterns", "workload")
-# value: {"text": str, "provider": "cache"}
-_cache: Dict[str, Dict[str, str]] = {}
+# value: {"data": dict, "provider": str}  # data is the full parsed response dict
+_cache: Dict[str, Dict[str, Any]] = {}
 
 
-def cache_get(feature: str) -> Optional[Dict[str, str]]:
+def cache_get(feature: str) -> Optional[Dict[str, Any]]:
     """Get cached answer for a feature."""
     return _cache.get(feature)
 
 
-def cache_set(feature: str, text: str, provider: str) -> None:
+def cache_set(feature: str, data: Dict[str, Any], provider: str) -> None:
     """Store a successful answer in the cache."""
-    _cache[feature] = {"text": text, "provider": provider}
+    _cache[feature] = {"data": data, "provider": provider}
 
 
-def cache_get_or_none(feature: str) -> Optional[str]:
-    """Get just the cached text, or None."""
+def cache_get_or_none(feature: str) -> Optional[Dict[str, Any]]:
+    """Get just the cached data dict, or None."""
     entry = _cache.get(feature)
-    return entry["text"] if entry else None
+    return entry["data"] if entry else None
 
 
 # ---- JSON parsing with one retry ----

@@ -90,12 +90,14 @@ def write_handover(session: Session, shift_id: int) -> Dict[str, Any]:
         fb = _fallback_summary(session, shift_id, "Shift not found")
         return fb.model_dump() | {"provider": "fallback"}
     
-    # Check cache first
-    cache_key = f"handover:{shift_id}"
+    # Check cache first - include shift start time to avoid stale cache after demo reset
+    cache_key = f"handover:{shift_id}:{shift.start}"
     cached = cache_get(cache_key)
     if cached:
-        cached["provider"] = "cache"
-        return cached
+        # cached is {"data": {...}, "provider": "..."}
+        data = cached["data"]
+        data["provider"] = "cache"
+        return data
     
     # Python gathers facts
     tasks = _get_shift_tasks(session, shift)
@@ -130,14 +132,15 @@ def write_handover(session: Session, shift_id: int) -> Dict[str, Any]:
         
         # Validate and cache
         validated = validate_response("handover", result)
-        cache_set(cache_key, validated.model_dump_json(), provider)
-        return validated.model_dump() | {"provider": provider}
+        validated_dict = validated.model_dump()
+        cache_set(cache_key, validated_dict, provider)
+        return validated_dict | {"provider": provider}
         
     except Exception as e:
         # Fallback to plain Python text
         fallback = _fallback_summary(session, shift_id, str(e))
         fallback_dict = fallback.model_dump()
-        cache_set(cache_key, fallback.model_dump_json(), "fallback")
+        cache_set(cache_key, fallback_dict, "fallback")
         return fallback_dict | {"provider": "fallback"}
 
 

@@ -44,7 +44,6 @@ USER_PROMPT_SLIP = (
 
 def _extract_json(text: str) -> Dict[str, Any]:
     """Extract JSON from text, handling markdown code blocks."""
-    # Try to find JSON in markdown code blocks
     if "```json" in text:
         start = text.find("```json") + 7
         end = text.find("```", start)
@@ -55,7 +54,6 @@ def _extract_json(text: str) -> Dict[str, Any]:
         end = text.find("```", start)
         if end > start:
             return json.loads(text[start:end].strip())
-    # Try direct JSON
     return json.loads(text)
 
 
@@ -67,8 +65,9 @@ def read_photo(image_bytes: bytes, kind: str = "prescription") -> Dict[str, Any]
     cache_key = f"photo:{kind}:{hash(image_bytes)}"
     cached = cache_get(cache_key)
     if cached:
-        cached["provider"] = "cache"
-        return cached
+        data = cached["data"]
+        data["provider"] = "cache"
+        return data
 
     prompt = USER_PROMPT_PRESCRIPTION if kind == "prescription" else USER_PROMPT_SLIP
     messages = [
@@ -78,17 +77,15 @@ def read_photo(image_bytes: bytes, kind: str = "prescription") -> Dict[str, Any]
 
     try:
         text, provider = vision(image_bytes, prompt)
-        # Parse JSON from response
         data = _extract_json(text)
         
-        # Validate drafts
         drafts = []
         for d in data.get("drafts", []):
             try:
                 draft = TaskDraft(**d)
                 drafts.append(draft)
             except Exception:
-                continue  # Skip invalid drafts
+                continue
         
         result = {
             "drafts": [d.model_dump() for d in drafts],
@@ -96,19 +93,18 @@ def read_photo(image_bytes: bytes, kind: str = "prescription") -> Dict[str, Any]
             "provider": provider,
         }
         
-        # Validate full response
         validated = validate_response("read-photo", result)
-        cache_set(cache_key, validated.model_dump_json(), provider)
-        return validated.model_dump() | {"provider": provider}
+        validated_dict = validated.model_dump()
+        cache_set(cache_key, validated_dict, provider)
+        return validated_dict | {"provider": provider}
         
     except Exception as e:
-        # Fallback: return empty drafts with raw error
         fallback = {
             "drafts": [],
             "raw_text": f"Photo reading failed: {str(e)}",
             "provider": "fallback",
         }
-        cache_set(cache_key, json.dumps(fallback), "fallback")
+        cache_set(cache_key, fallback, "fallback")
         return fallback
 
 
