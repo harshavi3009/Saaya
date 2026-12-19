@@ -3,6 +3,9 @@
 // Stage 2: Y4 drop/obstacle detection, Y5 fetch patterns from the server.
 // Stage 4: Y8 CSV logging ('l'), Y9 status line every minute (uptime, free memory, Wi-Fi).
 // One warning per hazard: quiet until the distance is back to normal.
+// Quiet servo: the servo only gets power-on pulses while it taps, then it is switched off (detached),
+// so power dips (Wi-Fi retries on a power bank) can't make it twitch. Hazards must be seen in several
+// readings in a row, and must be gone for 1.5 s before the band can warn again.
 // Serial Monitor: 115200 baud, line ending "Newline" (or "No line ending").
 // Arduino IDE board: "ESP32 Dev Module", Tools -> Flash Mode -> DIO
 //   (our DevKit V1 boot-loops with the default QIO: "Failed to set QIE bit").
@@ -45,13 +48,16 @@ const float NO_ECHO_CM  = 400;   // "no echo" counts as very far away (a deep dr
 const unsigned long READ_EVERY_MS   = 60;    // one sensor reading every 60 ms
 const unsigned long CALIBRATE_MS    = 3000;  // baseline calibration time at startup
 const unsigned long WARN_COOLDOWN_MS = 3000; // at most one warning every 3 s
+const int CONFIRM_READINGS = 3;              // a hazard must show in 3 readings in a row (~180 ms) before tapping
+const unsigned long CLEAR_MS = 1500;         // and must be gone for 1.5 s before the band can warn again
+const unsigned long SERVO_OFF_AFTER_MS = 400; // switch the servo off this long after a pattern (time to reach rest)
 const unsigned long PRINT_EVERY_MS  = 200;   // how often distance is printed
 const unsigned long STATUS_EVERY_MS = 60000; // [stat] line (uptime, memory, Wi-Fi) for the soak test
 
 // Network
 const unsigned long POLL_EVERY_MS      = 1000;   // GET /next every 1 s
 const unsigned long HEARTBEAT_EVERY_MS = 10000;  // band.heartbeat every 10 s
-const unsigned long WIFI_RETRY_MS      = 5000;   // retry Wi-Fi every 5 s if down
+const unsigned long WIFI_RETRY_MS      = 30000;  // restart Wi-Fi every 30 s if down (the ESP32 also retries by itself)
 const int HTTP_TIMEOUT_MS = 1500;
 
 // ---------------- Tap patterns (contract) ----------------
@@ -105,6 +111,29 @@ void sendEvent(const char* type, float distance, float baseline) {
 // Core 1: taps + sensor
 // =============================================================================
 Servo tapper;
+bool servoOn = false;
+unsigned long servoOffAt = 0;   // 0 = no switch-off planned
+
+// Power the servo signal only while tapping. When it is off the pin is held LOW (no pulses),
+// so the servo stays still even if the supply dips or the wire picks up noise.
+void servoAttach() {
+  if (!USE_SERVO || servoOn) return;
+  tapper.setPeriodHertz(50);
+  tapper.attach(SERVO_PIN, 500, 2400);
+  servoOn = true;
+}
+
+void servoDetach() {
+  if (!servoOn) return;
+  tapper.detach();
+  pinMode(SERVO_PIN, OUTPUT);
+  digitalWrite(SERVO_PIN, LOW);
+  servoOn = false;
+}
+
+void updateServoPower() {
+  if (servoOffAt && millis() >= servoOffAt) { servoOffAt = 0; servoDetach(); }
+}
 
 const Pattern* playing = nullptr;
 int patIndex = 0;
@@ -116,6 +145,8 @@ void startPattern(const char* name) {
   playing = p;               // a new pattern replaces whatever was playing
   patIndex = 0;
   patStepStart = millis();
+  servoOffAt = 0;
+  servoAttach();
   tapper.write(SERVO_TAP);   // step 0 is always a tap-down
   if (!csvMode) Serial.printf("[tap] start %s\n", p->name);
 }
@@ -127,6 +158,7 @@ void updatePattern() {
   patStepStart = millis();
   if (patIndex >= playing->len) {
     tapper.write(SERVO_REST);
+    servoOffAt = millis() + SERVO_OFF_AFTER_MS;   // switch off once it is back at rest
     if (!csvMode) Serial.printf("[tap] end %s\n", playing->name);
     playing = nullptr;
     return;
@@ -203,6 +235,8 @@ bool warnedOnce = false;
 // One warning per hazard: after a warning, the band stays quiet until the reading is back to normal
 // (otherwise pointing at open space, where "no echo" looks like a deep drop, warns every 3 s forever).
 bool hazardActive = false;
+int hazardStreak = 0;            // readings in a row that look like a hazard
+unsigned long clearSince = 0;    // when the reading became normal again (0 = not clear)
 
 // Returns "drop", "obstacle" or "" (no warning this reading)
 const char* checkHazards(float m) {
@@ -212,11 +246,19 @@ const char* checkHazards(float m) {
   bool drop     = baselineCm > 0 && m > baselineCm + DROP_CM;
   bool obstacle = !drop && m < OBSTACLE_CM;
   if (!drop && !obstacle) {
-    if (hazardActive && !csvMode) Serial.println("[warn] clear again");
-    hazardActive = false;
+    hazardStreak = 0;
+    if (hazardActive) {                                             // re-arm only after 1.5 s of normal readings
+      if (clearSince == 0) clearSince = now;
+      if (now - clearSince >= CLEAR_MS) {
+        hazardActive = false;
+        if (!csvMode) Serial.println("[warn] clear again");
+      }
+    }
     return "";
   }
+  clearSince = 0;
   if (hazardActive) return "";                                     // already warned for this one
+  if (++hazardStreak < CONFIRM_READINGS) return "";                // ignore short glitches
   if (warnedOnce && now - lastWarnAt < WARN_COOLDOWN_MS) return "";
 
   hazardActive = true;
@@ -281,7 +323,9 @@ bool wifiWasUp = false;
 void startWifi() {
   if (!csvMode) Serial.printf("[wifi] connecting to '%s' ...\n", WIFI_SSID);
   WiFi.mode(WIFI_STA);
+  WiFi.setAutoReconnect(true);
   WiFi.begin(WIFI_SSID, WIFI_PASS);
+  WiFi.setTxPower(WIFI_POWER_15dBm);   // smaller current spikes on the power bank; plenty for a nearby hotspot
   lastWifiTryAt = millis();
 }
 
@@ -435,10 +479,10 @@ void setup() {
   pinMode(TRIG_PIN, OUTPUT);
   pinMode(ECHO_PIN, INPUT);
 
+  pinMode(SERVO_PIN, OUTPUT);
+  digitalWrite(SERVO_PIN, LOW);   // servo stays off (no pulses) until the first tap
   if (USE_SERVO) {
-    tapper.setPeriodHertz(50);
-    tapper.attach(SERVO_PIN, 500, 2400);
-    tapper.write(SERVO_REST);
+    Serial.println("[tap] servo is switched on only while tapping");
   } else {
     Serial.println("[tap] USE_SERVO = false: servo off, taps only print");   // write() does nothing unattached
   }
@@ -458,6 +502,7 @@ void loop() {
   updateSensor();
   updatePattern();
   playServerPatterns();
+  updateServoPower();
   static unsigned long lastStatusAt = 0;
   if (!csvMode && millis() - lastStatusAt >= STATUS_EVERY_MS) { lastStatusAt = millis(); printStatus(); }
   delay(1);   // let the other tasks breathe

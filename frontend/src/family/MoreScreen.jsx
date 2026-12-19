@@ -7,6 +7,9 @@ import { clearPerson } from '../shared/person.js'
 import { useFamily } from './FamilyContext.jsx'
 import { nameOf } from './util.js'
 
+// Local time the way the server stores it, e.g. "2026-12-19T19:30:00" (no timezone).
+const localIso = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 19)
+
 // Menu: Insights, Circle, switch person, demo buttons.
 export default function MoreScreen() {
   const { me } = useFamily()
@@ -16,7 +19,17 @@ export default function MoreScreen() {
     setNote(`${label}…`)
     try { await fn(); setNote(`${label}: done`) } catch (e) { setNote(`${label}: not available yet (${e.message})`) }
   }
+  // Demo: a medicine for Ma. The server's reminder loop then reminds her screen + taps the band.
+  const medicineFor = (due) => api.createTask({
+    title: 'BP tablet', kind: 'medicine', due_at: localIso(due), repeat: 'none',
+    assignee_id: 'ma', notes: 'One tablet with a glass of water', source: 'manual', created_by: me,
+  })
   const demo = [
+    ['pill', 'Meds now', async () => {
+      const t = await medicineFor(new Date())
+      await api.demoDueNow(t.id) // uses the server's clock, so it starts right away
+    }],
+    ['hourglass', 'Meds in 1 min', () => medicineFor(new Date(Date.now() + 60 * 1000))],
     ['bell', 'Due now', async () => {
       const open = (await api.tasks()).find((t) => t.assignee_id === 'ma' && t.status === 'pending')
       if (!open) throw new Error('no pending task for Ma today')
