@@ -1,135 +1,85 @@
 """
-Telegram notification sender for Saaya.
-Provides send(person_id, text) -> bool function.
-Never raises exceptions; logs errors and returns False.
-"""
+Telegram notification sender for Saaya (T2, owner: Tanishka).
 
-import os
+send(person_id, text) -> bool. Never raises: logs the problem and returns False.
+Settings (backend/.env):
+  TELEGRAM_BOT_TOKEN=123:abc
+  TELEGRAM_CHAT_IDS=rohan=12345,priya=67890
+Test from backend/:  python -m app.notify.telegram rohan "Test message"
+"""
 import logging
-import requests
+import os
 from typing import Dict, Optional
+
+import httpx
 
 logger = logging.getLogger(__name__)
 
-# Person ID -> Telegram chat_id mapping
-# In production, this would be in the database. For demo, we use env var or config.
-# Format: "ma=123456,rohan=234567,priya=345678,amit=456789,meena=567890"
-_CHAT_ID_MAP: Dict[str, int] = {}
-_BOT_TOKEN: Optional[str] = None
+TIMEOUT_SECONDS = 5
+LEVEL_EMOJI = {0: "🔔", 1: "🔔", 2: "⚠️", 3: "🚨", 4: "🚨🚨"}
 
 
-def _load_config() -> None:
-    """Load bot token and chat ID map from environment."""
-    global _BOT_TOKEN, _CHAT_ID_MAP
-    
-    if _BOT_TOKEN is not None:
-        return  # Already loaded
-    
-    _BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
-    
-    # Parse chat ID map from env var
-    chat_map_str = os.getenv("TELEGRAM_CHAT_IDS", "")
-    for pair in chat_map_str.split(","):
-        pair = pair.strip()
+def _config() -> tuple:
+    """(token, {person_id: chat_id}) read from the environment each call, so .env changes need no restart."""
+    try:
+        from ..db import BACKEND_DIR  # loads backend/.env
+        from dotenv import load_dotenv
+        load_dotenv(BACKEND_DIR / ".env")
+    except Exception:
+        pass
+    token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+    chats: Dict[str, str] = {}
+    for pair in os.getenv("TELEGRAM_CHAT_IDS", "").split(","):
         if "=" in pair:
-            person_id, chat_id = pair.split("=", 1)
-            try:
-                _CHAT_ID_MAP[person_id.strip()] = int(chat_id.strip())
-            except ValueError:
-                logger.warning(f"Invalid chat ID for {person_id}: {chat_id}")
+            pid, chat = pair.split("=", 1)
+            if pid.strip() and chat.strip():
+                chats[pid.strip()] = chat.strip()
+    return token, chats
 
 
 def send(person_id: str, text: str) -> bool:
-    """
-    Send a Telegram message to a person.
-    
-    Args:
-        person_id: One of 'ma', 'rohan', 'priya', 'amit', 'meena'
-        text: Message text to send
-        
-    Returns:
-        True if sent successfully, False otherwise
-    """
-    _load_config()
-    
-    if not _BOT_TOKEN:
-        logger.warning("TELEGRAM_BOT_TOKEN not set; skipping send")
-        return False
-    
-    chat_id = _CHAT_ID_MAP.get(person_id)
-    if not chat_id:
-        logger.warning(f"No Telegram chat_id mapped for person_id: {person_id}")
-        return False
-    
-    url = f"https://api.telegram.org/bot{_BOT_TOKEN}/sendMessage"
-    payload = {
-        "chat_id": chat_id,
-        "text": text,
-        "parse_mode": "HTML",
-    }
-    
+    """Send a plain-text Telegram message to a person. True if Telegram accepted it."""
     try:
-        resp = requests.post(url, json=payload, timeout=10)
-        resp.raise_for_status()
-        logger.info(f"Telegram sent to {person_id} ({chat_id})")
+        token, chats = _config()
+        if not token:
+            logger.warning("TELEGRAM_BOT_TOKEN not set; skipping Telegram")
+            return False
+        chat_id = chats.get(person_id)
+        if not chat_id:
+            logger.warning("No Telegram chat id for %s (add it to TELEGRAM_CHAT_IDS)", person_id)
+            return False
+        # plain text on purpose: with HTML mode a "<" or "&" in the text makes Telegram reject the message
+        resp = httpx.post(f"https://api.telegram.org/bot{token}/sendMessage",
+                          json={"chat_id": chat_id, "text": text[:4000]}, timeout=TIMEOUT_SECONDS)
+        if resp.status_code != 200:
+            logger.error("Telegram send to %s failed: HTTP %s %s", person_id, resp.status_code, resp.text[:200])
+            return False
         return True
-    except requests.RequestException as e:
-        logger.error(f"Telegram send failed for {person_id}: {e}")
+    except Exception as e:  # never raise to the caller
+        logger.error("Telegram send to %s failed: %s", person_id, e)
         return False
 
 
-def send_alert(person_id: str, title: str, body: str, task_id: Optional[int] = None) -> bool:
-    """
-    Send a formatted alert message (used by escalation ladder).
-    
-    Args:
-        person_id: Recipient person ID
-        title: Alert title
-        body: Alert body
-        task_id: Optional task ID for context
-        
-    Returns:
-        True if sent successfully
-    """
-    emoji_map = {
-        0: "🔔",
-        1: "🔔",
-        2: "⚠️",
-        3: "🚨",
-        4: "🚨🚨",
-    }
-    # Default to warning emoji
-    emoji = emoji_map.get(2, "⚠️")
-    
-    text = f"{emoji} <b>{title}</b>\n{body}"
-    if task_id:
-        text += f"\n\nTask ID: {task_id}"
-    
-    return send(person_id, text)
+def send_alert(person_id: str, title: str, body: str, task_id: Optional[int] = None, level: int = 2) -> bool:
+    """Escalation alert with an emoji for the ladder level (0-4)."""
+    # T8 (reply "done" in Telegram) can add "Reply done when sorted." here once the bridge exists
+    return send(person_id, f"{LEVEL_EMOJI.get(level, '⚠️')} {title}\n{body}")
 
 
 def send_digest(person_id: str, digest_text: str) -> bool:
-    """Send nightly digest to a person."""
-    text = f"📋 <b>Nightly Digest</b>\n\n{digest_text}"
-    return send(person_id, text)
+    """Nightly digest (T9)."""
+    return send(person_id, f"📋 Today with Ma\n\n{digest_text}")
 
 
 def send_handover(person_id: str, summary_text: str) -> bool:
-    """Send handover summary to a person."""
-    text = f"🤝 <b>Shift Handover</b>\n\n{summary_text}"
-    return send(person_id, text)
+    """Shift handover note."""
+    return send(person_id, f"🤝 Shift handover\n\n{summary_text}")
 
 
-# For testing
 if __name__ == "__main__":
     import sys
     logging.basicConfig(level=logging.INFO)
-    
     if len(sys.argv) > 2:
-        person = sys.argv[1]
-        msg = " ".join(sys.argv[2:])
-        result = send(person, msg)
-        print(f"Send result: {result}")
+        print("Sent" if send(sys.argv[1], " ".join(sys.argv[2:])) else "Not sent (see the log above)")
     else:
-        print("Usage: python -m backend.app.notify.telegram <person_id> <message>")
-        print("Example: python -m backend.app.notify.telegram rohan \"Test message\"")
+        print('Usage (from backend/): python -m app.notify.telegram rohan "Test message"')

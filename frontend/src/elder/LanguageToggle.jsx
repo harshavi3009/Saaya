@@ -2,13 +2,13 @@ import React from 'react'
 
 export default function LanguageToggle({ lang, onChange }) {
   return (
-    <div className="relative inline-flex items-center p-1 bg-saaya-100 rounded-xl" role="group" aria-label="Language selection">
+    <div className="relative inline-flex items-center p-1 bg-lilac-soft rounded-xl" role="group" aria-label="Language selection">
       <button
         onClick={() => onChange('en')}
         className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-all ${
           lang === 'en'
-            ? 'bg-white text-saaya-700 shadow-sm'
-            : 'text-saaya-500 hover:text-saaya-700'
+            ? 'bg-white text-ink shadow-sm'
+            : 'text-muted hover:text-ink'
         }`}
         aria-pressed={lang === 'en'}
       >
@@ -18,8 +18,8 @@ export default function LanguageToggle({ lang, onChange }) {
         onClick={() => onChange('hi')}
         className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-all ${
           lang === 'hi'
-            ? 'bg-white text-saaya-700 shadow-sm'
-            : 'text-saaya-500 hover:text-saaya-700'
+            ? 'bg-white text-ink shadow-sm'
+            : 'text-muted hover:text-ink'
         }`}
         aria-pressed={lang === 'hi'}
       >
