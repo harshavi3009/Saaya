@@ -30,7 +30,7 @@ export default function SOSConfirmModal({ lang, texts, onConfirm, onCancel }) {
         </h2>
 
         {/* Message */}
-        <p className="text-lg text-saaya-700 mb-6">
+        <p className="text-lg text-ink mb-6">
           {lang === 'hi' 
             ? 'क्या आप वाकई SOS अलर्ट भेजना चाहते हैं? सभी देखभाल करने वालों को तुरंत सूचित किया जाएगा।'
             : 'Are you sure you want to send an SOS alert? All caregivers will be notified immediately.'
@@ -41,15 +41,15 @@ export default function SOSConfirmModal({ lang, texts, onConfirm, onCancel }) {
         <div className="flex gap-3">
           <button
             onClick={onCancel}
-            className="flex-1 py-3 px-6 rounded-xl font-semibold text-lg text-saaya-700 bg-saaya-100 hover:bg-saaya-200 transition-colors"
+            className="flex-1 py-4 px-4 rounded-xl text-ink bg-lilac-soft hover:bg-lilac-soft transition-colors"
           >
-            {lang === 'hi' ? 'नहीं, रद्द करें' : 'No, Cancel'}
+            <span className="text-2xl font-bold">{lang === 'hi' ? 'नहीं, रद्द करें' : 'No, Cancel'}</span>
           </button>
           <button
             onClick={onConfirm}
-            className="flex-1 py-3 px-6 rounded-xl font-semibold text-lg text-white bg-red-600 hover:bg-red-700 transition-colors"
+            className="flex-1 py-4 px-4 rounded-xl text-white bg-red-600 hover:bg-red-700 transition-colors"
           >
-            {lang === 'hi' ? 'हाँ, SOS भेजें' : 'Yes, Send SOS'}
+            <span className="text-2xl font-bold">{lang === 'hi' ? 'हाँ, SOS भेजें' : 'Yes, Send SOS'}</span>
           </button>
         </div>
       </div>

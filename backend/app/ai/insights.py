@@ -12,8 +12,8 @@ from sqlmodel import Session, select
 from ..models import Event, Shift, Task
 from .util import RULES, ask_json, first_name, people_names, recall, remember
 
-CARE_START_HOUR = 8    # someone should be on duty 08:00-22:00
-CARE_END_HOUR = 22
+CARE_START_HOUR = 8    # someone should be on duty 08:00-21:00
+CARE_END_HOUR = 21    # matches the plan: Rohan 7-14, Priya 14-21
 MIN_GAP_HOURS = 1
 
 
@@ -102,15 +102,26 @@ def gaps(session: Session, days: int = 7) -> Dict[str, Any]:
                                                 Shift.start < _iso(now))).all()
         load = Counter(s.person_id for s in shifts)
 
-        def suggest(a: datetime, b: datetime) -> Optional[str]:
-            c = Counter()
-            for s in past:
-                ss, se = datetime.fromisoformat(s.start), datetime.fromisoformat(s.end)
-                if ss.weekday() == a.weekday() and ss.hour < b.hour and se.hour > a.hour:
-                    c[s.person_id] += 1
-            if c:
-                return c.most_common(1)[0][0]
+        try:
+            from ..services.roster import people_by_role
+            roles = people_by_role(session)
+            family = roles.get("lead", []) + roles.get("caregiver", [])   # never the elder or the paid helper
+        except Exception:
             family = [p for p in people if p != "ma"]
+
+        def suggest(a: datetime, b: datetime) -> Optional[str]:
+            same_day, any_day = Counter(), Counter()
+            for s in list(past) + list(shifts):
+                if s.person_id not in family:
+                    continue
+                ss, se = datetime.fromisoformat(s.start), datetime.fromisoformat(s.end)
+                if ss.hour < b.hour and se.hour > a.hour:        # covered these hours
+                    any_day[s.person_id] += 1
+                    if ss.weekday() == a.weekday() and ss < now:
+                        same_day[s.person_id] += 1
+            for c in (same_day, any_day):                        # same weekday first, then any day
+                if c:
+                    return c.most_common(1)[0][0]
             return min(family, key=lambda p: load[p]) if family else None
 
         gap_items = [{"start": _iso(a), "end": _iso(b), "suggested_person_id": suggest(a, b)} for a, b in found]
