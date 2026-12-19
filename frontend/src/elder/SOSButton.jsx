@@ -1,16 +1,20 @@
 import React from 'react'
+import { Glyph } from '../shared/ui'
 
-export default function SOSButton({ onPress, lang, texts }) {
+// Big, always-visible SOS: a full-width red slab with a pulsing ring. Huge tap target for Ma.
+export default function SOSButton({ onPress, texts }) {
   return (
     <button
       onClick={onPress}
-      className="sos-button p-3 bg-red-500 text-white rounded-xl shadow-lg transition-all hover:bg-red-600 active:scale-95 focus:ring-4 focus:ring-red-300"
+      className="sos-button press relative w-full min-h-[8.5rem] rounded-[2.5rem] bg-danger text-white flex items-center justify-center gap-5 overflow-hidden animate-sos shadow-[0_18px_50px_-12px_rgba(240,80,106,.7)] focus:outline-none focus:ring-8 focus:ring-danger/40"
       aria-label={texts.sos}
-      title={texts.sos}
     >
-      <svg className="w-7 h-7" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/>
-      </svg>
+      <span className="absolute -left-8 -top-10 w-40 h-40 rounded-full bg-white/10" />
+      <span className="absolute -right-10 -bottom-12 w-44 h-44 rounded-full bg-black/15" />
+      <span className="relative w-20 h-20 rounded-full bg-white text-danger flex items-center justify-center">
+        <Glyph name="lifebuoy" size={48} />
+      </span>
+      <span className="relative font-display text-6xl font-extrabold tracking-wide">{texts.sos}</span>
     </button>
   )
 }
