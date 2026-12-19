@@ -53,7 +53,8 @@ Marking done at any step stops the ladder, sends band `done`, broadcasts the upd
 
 ## Live updates: WebSocket `/ws` (server → browser only)
 `{"kind":"event","event":Event}` · `{"kind":"task","task":Task}` · `{"kind":"handover","handover":Handover}` ·
-`{"kind":"alert","level":2,"title","body","task_id","to":[ids]}` (level = ladder step; `sos` uses level 4)
+`{"kind":"alert","level":2,"title","body","task_id","to":[ids]}` (level = ladder step; `sos` uses level 4) ·
+`{"kind":"reset"}` (sent after `/api/demo/reset`: the app should reload its data, e.g. `location.reload()`)
 
 ## Endpoints: Rishi (`backend/app/routers/`)
 | Method & path | Body / query | Returns |
@@ -78,9 +79,11 @@ Marking done at any step stops the ladder, sends band `done`, broadcasts the upd
 | GET `/api/events` | `?since_id=&limit=50&types=a,b` | [Event] newest first |
 | POST `/api/band/event` | `{"band_id","type","distance_cm"?,"rssi"?}` | `{"ok":true}` |
 | GET `/api/band/{band_id}/next` | | `{"pattern":"remind"/"done"/"stop"/"obstacle"/"sos_ack"/null}` |
-| POST `/api/demo/reset` | | reloads seed |
+| POST `/api/demo/reset` | | wipes everything, reloads `app.seed.load()` (built-in minimal data if the seed writes nothing), broadcasts `{"kind":"reset"}` |
 | POST `/api/demo/due-now/{task_id}` | | sets `due_at` = now (starts the ladder) |
-| POST `/api/demo/end-shift` | | ends the current shift now → creates a handover |
+| POST `/api/demo/end-shift` | | ends the current shift now → creates a handover (409 if no one to hand over to, 404 if no shift is running) |
+Notes: `/api/shifts` takes `from` and `to` as dates. `POST /api/band/event` accepts `type` with or without the `band.` prefix.
+`/api/swaps/{id}/accept` returns 409 if the swap is no longer open. A `task.done` event from Telegram has `source:"telegram"`.
 Python helpers others may import: `log_event(type, source, actor_id=None, task_id=None, data=None)`, `broadcast(msg)`.
 
 ## Endpoints: Aditya (`backend/app/routers/ai.py`). Every response also has `"provider":"deepseek|gemini|nvidia|cache"`
@@ -94,6 +97,7 @@ Python helpers others may import: `log_event(type, source, actor_id=None, task_i
 | GET `/api/ai/digest` | `?date=` | `{"text","stats":{"done","missed","pending"}}` |
 | GET `/api/ai/patterns` | | `{"items":[{"message","severity":"info/watch"}]}` |
 | GET `/api/ai/workload` | `?days=7` | `{"people":[{"id","name","done","share"}],"suggestion"}` |
+| POST `/api/ai/warm` | | `{"ok":true}`, or with the report version `{"ok","saved","not_saved","items":[{"what","provider"}]}` (`ok:false` = some items got no real AI answer). Run once before the demo, with keys + internet |
 Python function Rishi calls: `write_handover(session, shift_id) -> HandoverSummary dict` (never raises; falls back to a plain list).
 
 ## Endpoints: Tanishka (`backend/app/routers/public.py`)
@@ -105,6 +109,7 @@ Python function Rishi calls: `write_handover(session, shift_id) -> HandoverSumma
 Python function Rishi calls: `notify.send(person_id, text) -> bool` (Telegram; never raises).
 
 ## Band tap patterns (servo)
+Band id is `band-1` (patterns with no target go to every band that has contacted the server).
 `remind` 1 long tap · `done` 2 short taps · `stop` 3 quick taps ×3 (drop/stairs) · `obstacle` fast taps for 2 s · `sos_ack` 3 slow taps.
 The band decides `stop`/`obstacle` by itself instantly; the server only queues `remind`, `done`, `sos_ack`.
 
