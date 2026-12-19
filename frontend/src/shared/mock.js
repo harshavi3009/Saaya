@@ -27,7 +27,7 @@ let tasks = [
   T(1, 'BP tablet', 'medicine', 8, 0, { status: 'done', done_at: iso(today, 8, 4), done_by: 'ma', notes: 'Small white tablet' }),
   T(2, 'Breakfast', 'meal', 8, 30, { status: 'done', done_at: iso(today, 8, 40), done_by: 'meena', assignee_id: 'meena' }),
   T(3, 'Sugar check', 'check', 10, 0, { status: 'missed', esc_step: 4 }),
-  T(4, 'Morning walk', 'walk', 17, 0),
+  T(4, 'Evening walk', 'walk', 18, 30),
   T(5, 'Evening thyroid tablet', 'medicine', 19, 0, { notes: 'Before dinner' }),
   T(6, 'Pay electricity bill', 'bill', 20, 0, { assignee_id: 'amit', repeat: 'none' }),
 ]
@@ -49,7 +49,7 @@ let handovers = [{
   summary: {
     text: 'Ma had a good morning. BP tablet and breakfast done; sugar check was missed.',
     done: ['BP tablet 8:04', 'Breakfast 8:40'], missed: ['Sugar check 10:00'],
-    pending: ['Evening thyroid tablet 19:00'], upcoming: ['Morning walk 17:00', 'Electricity bill 20:00'],
+    pending: ['Evening thyroid tablet 19:00'], upcoming: ['Evening walk 18:30', 'Electricity bill 20:00'],
   },
 }]
 
