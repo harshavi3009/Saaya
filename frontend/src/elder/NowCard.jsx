@@ -1,97 +1,47 @@
 import React from 'react'
+import { Glyph } from '../shared/ui'
 
-const KIND_ICONS = {
-  medicine: '💊',
-  meal: '🍽️',
-  walk: '🚶',
-  check: '🩺',
-  appointment: '🏥',
-  chore: '🧹',
-  bill: '💰',
-  other: '📋',
-}
+const KIND_ICONS = { medicine: 'pill', meal: 'bowl', walk: 'steps', check: 'heartbeat', appointment: 'calendar', chore: 'sparkle', bill: 'receipt', other: 'pin' }
+const KIND_BG = { medicine: 'bg-lilac', meal: 'bg-mint', walk: 'bg-sky', check: 'bg-rose', appointment: 'bg-sky', chore: 'bg-sun', bill: 'bg-sun', other: 'bg-lilac' }
 
 const KIND_LABELS = {
-  en: {
-    medicine: 'Medicine',
-    meal: 'Meal',
-    walk: 'Walk',
-    check: 'Check-up',
-    appointment: 'Appointment',
-    chore: 'Chore',
-    bill: 'Bill',
-    other: 'Task',
-  },
-  hi: {
-    medicine: 'दवा',
-    meal: 'भोजन',
-    walk: 'सैर',
-    check: 'जांच',
-    appointment: 'अपॉइंटमेंट',
-    chore: 'काम',
-    bill: 'बिल',
-    other: 'काम',
-  },
+  en: { medicine: 'Medicine', meal: 'Meal', walk: 'Walk', check: 'Check-up', appointment: 'Appointment', chore: 'Chore', bill: 'Bill', other: 'Task' },
+  hi: { medicine: 'दवा', meal: 'भोजन', walk: 'सैर', check: 'जांच', appointment: 'अपॉइंटमेंट', chore: 'काम', bill: 'बिल', other: 'काम' },
 }
-
 const STATUS_LABELS = {
-  en: {
-    pending: 'Due now',
-    reminding: 'Reminding...',
-    done: 'Done ✓',
-    missed: 'Missed',
-    cancelled: 'Cancelled',
-  },
-  hi: {
-    pending: 'अभी करना है',
-    reminding: 'याद दिला रहे हैं...',
-    done: 'पूरा ✓',
-    missed: 'छूट गया',
-    cancelled: 'रद्द',
-  },
+  en: { pending: 'Coming up', reminding: 'Time now', done: 'Done', missed: 'Missed', cancelled: 'Cancelled' },
+  hi: { pending: 'आने वाला', reminding: 'अभी समय है', done: 'पूरा', missed: 'छूट गया', cancelled: 'रद्द' },
 }
+const fmt = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 
-function StatusBadge({ status, lang, className = '' }) {
-  const labels = STATUS_LABELS[lang]
-  const baseClasses = 'inline-flex items-center px-3 py-1 rounded-full text-sm font-medium'
-  const colorClasses = {
-    pending: 'bg-lilac-soft text-ink',
-    reminding: 'bg-amber-100 text-amber-800 animate-pulse-ring',
-    done: 'bg-green-100 text-green-800',
-    missed: 'bg-red-100 text-red-800',
-    cancelled: 'bg-gray-100 text-gray-600',
-  }
+// Big animated tick: an empty ring that fills with a drawn check once the task is done.
+function Tick({ done }) {
   return (
-    <span className={`${baseClasses} ${colorClasses[status] || colorClasses.pending} ${className}`}>
-      {labels[status] || status}
+    <span className={`relative w-16 h-16 rounded-full flex items-center justify-center shrink-0 border-4 transition-all duration-500 ${done ? 'bg-ink border-ink scale-110' : 'bg-transparent border-ink/70'}`}>
+      <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="#dcf56e" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M5 12.5l4.5 4.5L19 7.5" strokeDasharray="22" strokeDashoffset={done ? 0 : 22} style={{ transition: 'stroke-dashoffset .5s .15s ease' }} />
+      </svg>
     </span>
   )
 }
 
 export default function NowCard({ task, nextTask, onDone, speaking, lang }) {
   const labels = KIND_LABELS[lang]
-  const icon = task ? KIND_ICONS[task.kind] : '📋'
-  const kindLabel = task ? labels[task.kind] : labels.other
 
   if (!task) {
     return (
-      <div className="bg-white rounded-2xl p-6 shadow-sm border border-line text-center">
-        <div className="text-6xl mb-4">🎉</div>
-        <h2 className="text-2xl font-semibold text-ink mb-2">
-          {lang === 'hi' ? 'सब काम पूरे!' : 'All caught up!'}
-        </h2>
-        <p className="text-muted">
-          {lang === 'hi' ? 'अभी कोई काम नहीं है। आराम करें।' : 'No tasks right now. Rest easy.'}
-        </p>
+      <div className="bg-surface border border-line rounded-[2.5rem] p-8 text-center animate-pop">
+        <div className="w-28 h-28 mx-auto mb-5 rounded-full bg-mint text-ink flex items-center justify-center animate-float"><Glyph name="checkCircle" size={64} /></div>
+        <h2 className="text-4xl font-extrabold mb-2">{lang === 'hi' ? 'सब काम पूरे' : 'All caught up'}</h2>
+        <p className="text-xl text-muted">{lang === 'hi' ? 'अभी कोई काम नहीं है। आराम करें।' : 'Nothing to do right now. Rest easy.'}</p>
         {nextTask && (
-          <div className="mt-6 p-4 bg-page rounded-xl text-left">
-            <p className="text-sm text-muted mb-1">
-              {lang === 'hi' ? 'अगला:' : 'Next up:'}
-            </p>
-            <p className="font-medium text-ink">{nextTask.title}</p>
-            <p className="text-sm text-muted">
-              {new Date(nextTask.due_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-            </p>
+          <div className="mt-6 p-5 bg-surface-2 rounded-3xl text-left flex items-center gap-4">
+            <span className={`w-14 h-14 rounded-2xl ${KIND_BG[nextTask.kind]} text-ink flex items-center justify-center`}><Glyph name={KIND_ICONS[nextTask.kind]} size={30} /></span>
+            <div>
+              <p className="text-sm font-extrabold tracking-widest text-muted">{lang === 'hi' ? 'अगला' : 'NEXT UP'}</p>
+              <p className="text-2xl font-bold">{nextTask.title}</p>
+              <p className="text-lg text-muted font-semibold">{fmt(nextTask.due_at)}</p>
+            </div>
           </div>
         )}
       </div>
@@ -100,109 +50,56 @@ export default function NowCard({ task, nextTask, onDone, speaking, lang }) {
 
   const isReminding = task.status === 'reminding'
   const isDone = task.status === 'done'
+  const isMed = task.kind === 'medicine'
+  const bg = isDone ? 'bg-mint' : KIND_BG[task.kind] || 'bg-lilac'
+  const doneLabel = lang === 'hi' ? 'पूरा हुआ' : 'Done'
+  const actLabel = isMed ? (lang === 'hi' ? 'मैंने दवा ले ली' : 'I took my medicine') : (lang === 'hi' ? 'पूरा किया' : 'Mark done')
 
   return (
-    <div className={`bg-white rounded-2xl shadow-sm border-2 transition-all ${
-      isReminding ? 'border-amber-400 animate-pulse-ring' : 'border-line'
-    } ${isDone ? 'bg-green-50 border-green-300' : ''}`}>
-      {/* Task Header */}
-      <div className="p-4 border-b border-line flex items-start justify-between">
-        <div className="flex items-center gap-3">
-          <span className="text-4xl" aria-hidden="true">{icon}</span>
-          <div>
-            <p className="text-sm text-muted font-medium uppercase tracking-wide">
-              {kindLabel}
-            </p>
-            <h2 className="text-4xl font-bold text-ink mt-1">{task.title}</h2>
-          </div>
-        </div>
-        <StatusBadge status={task.status} lang={lang} />
+    <div className={`relative overflow-hidden ${bg} text-ink rounded-[2.5rem] p-6 transition-colors duration-500 animate-pop ${isReminding ? 'animate-pulse-ring' : ''}`}>
+      <span className="absolute -right-8 -top-10 w-44 h-44 rounded-full bg-white/25" />
+      <span className="absolute -left-10 -bottom-12 w-36 h-36 rounded-full bg-ink/10" />
+      <span className="absolute right-3 top-3 opacity-[.14] rotate-12"><Glyph name={KIND_ICONS[task.kind] || 'pin'} size={150} /></span>
+
+      <div className="relative flex items-center justify-between gap-3">
+        <span className="inline-flex items-center gap-2 bg-ink text-white rounded-full pl-3 pr-4 min-h-10 font-bold text-base">
+          <Glyph name={KIND_ICONS[task.kind] || 'pin'} size={20} /> {labels[task.kind] || labels.other}
+        </span>
+        <span className="rounded-full bg-white/60 px-4 min-h-10 inline-flex items-center font-extrabold">{STATUS_LABELS[lang][task.status] || task.status}</span>
       </div>
 
-      {/* Task Details */}
-      <div className="p-4 space-y-3">
-        {task.notes && (
-          <div className="flex items-center gap-3 text-ink">
-            <span className="text-lg">📝</span>
-            <p className="text-3xl">{task.notes}</p>
-          </div>
-        )}
+      <h2 className="relative font-display text-5xl font-extrabold leading-[1.05] mt-6">{task.title}</h2>
+      {task.notes && <p className="relative text-2xl font-semibold mt-3 text-ink/80">{task.notes}</p>}
+      <p className="relative inline-flex items-center gap-2 text-3xl font-extrabold mt-4">
+        <Glyph name="bell" size={30} /> {fmt(task.due_at)}
+        {task.repeat !== 'none' && <span className="text-lg font-bold text-ink/65 ml-1">· {task.repeat === 'daily' ? (lang === 'hi' ? 'रोज़' : 'daily') : (lang === 'hi' ? 'साप्ताहिक' : 'weekly')}</span>}
+      </p>
 
-        <div className="flex items-center gap-3 text-muted">
-          <span className="text-lg">⏰</span>
-          <p className="text-3xl">
-            {new Date(task.due_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-          </p>
-        </div>
+      <button
+        onClick={() => onDone(task.id)}
+        disabled={isDone}
+        aria-pressed={isDone}
+        className="press relative mt-7 w-full min-h-[6.5rem] rounded-full bg-white/80 text-ink flex items-center gap-5 pl-5 pr-7 text-left disabled:opacity-100 focus:outline-none focus:ring-8 focus:ring-ink/20"
+      >
+        <Tick done={isDone} />
+        <span className="font-display text-3xl font-extrabold leading-tight">{isDone ? doneLabel : actLabel}</span>
+      </button>
 
-        {task.repeat !== 'none' && (
-          <div className="flex items-center gap-3 text-muted">
-            <span className="text-lg">🔄</span>
-            <p className="text-base">
-              {lang === 'hi' 
-                ? (task.repeat === 'daily' ? 'रोज़' : 'साप्ताहिक')
-                : (task.repeat === 'daily' ? 'Daily' : 'Weekly')
-              }
-            </p>
-          </div>
-        )}
-      </div>
+      {speaking && (
+        <p className="relative mt-4 inline-flex items-center gap-2 font-bold text-ink/75" role="status">
+          <span className="flex gap-1 items-end h-5">{[0, 1, 2].map((i) => <span key={i} className="w-1.5 bg-ink rounded-full animate-wiggle" style={{ height: 8 + i * 5, animationDelay: `${i * 150}ms` }} />)}</span>
+          {lang === 'hi' ? 'पढ़ रहा है...' : 'Reading aloud...'}
+        </p>
+      )}
 
-      {/* Action Buttons */}
-      <div className="p-4 border-t border-line flex gap-3">
-        {/* Done Button - Huge */}
-        <button
-          onClick={() => onDone(task.id)}
-          disabled={isDone}
-          className={`flex-1 py-6 px-6 rounded-xl transition-all ${
-            isDone 
-              ? 'bg-green-500 text-white cursor-default' 
-              : 'bg-ink text-white hover:bg-ink active:scale-[0.98] focus:ring-4 focus:ring-lilac'
-          }`}
-          aria-label={lang === 'hi' ? 'पूरा किया' : 'Mark as done'}
-        >
-          {isDone ? (
-            <span className="flex items-center justify-center gap-2 animate-pop text-3xl font-bold">
-              <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
-              </svg>
-              {lang === 'hi' ? 'पूरा हुआ' : 'Done'}
-            </span>
-          ) : (
-            <span className="text-3xl font-bold">{lang === 'hi' ? 'पूरा किया' : 'Mark Done'}</span>
-          )}
-        </button>
-
-        {/* Speaking indicator */}
-        {speaking && (
-          <button
-            className="px-6 py-5 bg-lilac-soft text-ink rounded-xl font-medium text-base speaking flex items-center gap-2"
-            disabled
-            aria-label={lang === 'hi' ? 'पढ़ रहा है...' : 'Reading aloud...'}
-          >
-            <svg className="w-5 h-5 animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1zm10.414-11H20a1 1 0 001-1v-4a1 1 0 00-1-1h-4a1 1 0 00-1 1v4a1 1 0 001 1z" />
-            </svg>
-            {lang === 'hi' ? 'पढ़ रहा है...' : 'Reading...'}
-          </button>
-        )}
-      </div>
-
-      {/* Next Task Preview */}
       {nextTask && !isDone && (
-        <div className="px-4 pb-4 pt-2 border-t border-line">
-          <p className="text-xs text-muted uppercase tracking-wide mb-2">
-            {lang === 'hi' ? 'अगला' : 'Next'}
-          </p>
-          <div className="flex items-center gap-3 p-3 bg-page rounded-xl">
-            <span className="text-2xl">{KIND_ICONS[nextTask.kind]}</span>
-            <div className="flex-1 min-w-0">
-              <p className="font-medium text-ink truncate">{nextTask.title}</p>
-              <p className="text-sm text-muted">
-                {new Date(nextTask.due_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-              </p>
-            </div>
+        <div className="relative mt-5 flex items-center gap-3 bg-ink/90 text-white rounded-3xl p-4">
+          <Glyph name={KIND_ICONS[nextTask.kind] || 'pin'} size={26} />
+          <div className="flex-1 min-w-0">
+            <p className="text-xs font-extrabold tracking-widest text-white/60">{lang === 'hi' ? 'अगला' : 'NEXT'}</p>
+            <p className="text-lg font-bold truncate">{nextTask.title}</p>
           </div>
+          <p className="text-lg font-bold">{fmt(nextTask.due_at)}</p>
         </div>
       )}
     </div>

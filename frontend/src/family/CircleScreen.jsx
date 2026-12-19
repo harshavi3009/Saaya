@@ -31,7 +31,7 @@ export default function CircleScreen() {
     setBusy(false)
   }
   const copy = async () => {
-    try { await navigator.clipboard.writeText(link.url); setMsg('Copied ✓') } catch { setMsg('Press and hold the link to copy it.') }
+    try { await navigator.clipboard.writeText(link.url); setMsg('Copied') } catch { setMsg('Press and hold the link to copy it.') }
   }
 
   if (!circle) return <Spinner />
@@ -61,9 +61,9 @@ export default function CircleScreen() {
       <section className="flex flex-col gap-3">
         <h2 className="text-xl font-black">What each role can see</h2>
         {Object.entries(ROLES).map(([key, r], i) => (
-          <Card key={key} i={i} className={key === role ? 'ring-4 ring-ink' : ''}>
+          <Card key={key} i={i} className={key === role ? 'ring-4 ring-solid' : ''}>
             <div className="flex items-center gap-2 mb-1"><Badge tone="brand">{r.label}</Badge>{key === role && <span className="font-extrabold text-sm">your role</span>}</div>
-            <ul className="list-disc ml-5 text-sm font-semibold text-ink-soft">{r.can.map((c) => <li key={c}>{c}</li>)}</ul>
+            <ul className="list-disc ml-5 text-sm font-semibold text-fg-soft">{r.can.map((c) => <li key={c}>{c}</li>)}</ul>
           </Card>
         ))}
       </section>
@@ -80,7 +80,7 @@ export default function CircleScreen() {
             <div className="bg-white/10 rounded-2xl p-3 break-all animate-pop">
               <a href={link.url} target="_blank" rel="noreferrer" className="text-lilac underline font-bold">{link.url}</a>
               <div className="text-sm text-white/70 mt-1 font-semibold">Expires {fmtDay(link.expires_at)} {fmtTime(link.expires_at)}</div>
-              <button onClick={copy} className="press mt-2 bg-white text-ink font-extrabold rounded-full px-5 min-h-10">Copy link</button>
+              <button onClick={copy} className="press mt-3 bg-white text-[#15121f] font-extrabold rounded-full px-6 min-h-11 border-2 border-white">Copy link</button>
             </div>
           )}
           {msg && <p className="text-sm font-semibold text-white/80">{msg}</p>}

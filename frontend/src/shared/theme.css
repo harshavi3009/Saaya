@@ -5,6 +5,8 @@
   /* pastel blocks */
   --color-lilac: #b9a8f7;
   --color-lilac-soft: #e9e3ff;
+  --color-lime: #dcf56e;
+  --color-lime-soft: #f0fbc4;
   --color-sun: #ffbd59;
   --color-sun-soft: #ffe7bd;
   --color-sky: #a9c9ff;
@@ -19,6 +21,14 @@
   --color-ink-soft: #3a3550;
   --color-muted: #7d7893;
   --color-line: #e6e1f5;
+  /* semantic surfaces: light defaults, flipped by body.night (family app) */
+  --color-surface: #ffffff;
+  --color-surface-2: #15121f;
+  --color-fg: #15121f;
+  --color-fg-soft: #3a3550;
+  --color-solid: #15121f;
+  --color-on-solid: #ffffff;
+  --color-accent: #ffffff;
   /* status */
   --color-ok: #168a4a;
   --color-warn: #c2570c;
@@ -43,9 +53,11 @@
   --color-saaya-800: #15121f;
   --color-saaya-900: #15121f;
 
-  --radius-card: 1.75rem;
-  --font-sans: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, Roboto, "Noto Sans Devanagari", sans-serif;
+  --radius-card: 2rem;
+  --font-display: "Bricolage Grotesque", "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, Roboto, "Noto Sans Devanagari", sans-serif;
 
+  --font-logo: "Unbounded", "Bricolage Grotesque", system-ui, sans-serif;
   --animate-fade-up: fade-up .55s cubic-bezier(.2,.8,.2,1) both;
   --animate-pop: pop .45s cubic-bezier(.3,1.4,.5,1) both;
   --animate-slide-up: slide-up .35s cubic-bezier(.2,.8,.2,1) both;
@@ -54,7 +66,31 @@
   --animate-float-slow: float 9s ease-in-out infinite reverse;
   --animate-pulse-ring: pulse-ring 1.6s ease-out infinite;
   --animate-wiggle: wiggle 1.2s ease-in-out infinite;
+  --animate-sos: sos-glow 2.2s ease-out infinite;
   --animate-splash-out: splash-out .6s .9s ease forwards;
+}
+
+/* Night theme: near-black page, charcoal cards, lime primary, lavender + pastel blocks stay bright. */
+body.night {
+  --color-page: #0d0d11;
+  --color-surface: #1b1a22;
+  --color-surface-2: #26242f;
+  --color-fg: #f4f2fb;
+  --color-fg-soft: #cbc7da;
+  --color-muted: #9591a8;
+  --color-line: #2d2b39;
+  --color-solid: #dcf56e;
+  --color-on-solid: #15121f;
+  --color-accent: #dcf56e;
+  --color-lilac-soft: #2b2647;
+  --color-sun-soft: #3b2f18;
+  --color-rose-soft: #3d1e2f;
+  --color-mint-soft: #17362a;
+  --color-sky-soft: #1c2a45;
+  --color-ok: #72e3a4;
+  --color-warn: #ffb870;
+  --color-danger: #f0506a;
+  color: var(--color-fg);
 }
 
 @keyframes fade-up { from { opacity: 0; transform: translateY(18px) } to { opacity: 1; transform: none } }
@@ -64,6 +100,7 @@
 @keyframes float { 0%,100% { transform: translateY(0) rotate(0deg) } 50% { transform: translateY(-10px) rotate(6deg) } }
 @keyframes pulse-ring { 0% { box-shadow: 0 0 0 0 rgba(255,189,89,.7) } 100% { box-shadow: 0 0 0 16px rgba(255,189,89,0) } }
 @keyframes wiggle { 0%,100% { transform: rotate(-6deg) } 50% { transform: rotate(6deg) } }
+@keyframes sos-glow { 0%,100% { box-shadow: 0 18px 50px -12px rgba(240,80,106,.6), 0 0 0 0 rgba(240,80,106,.55) } 50% { box-shadow: 0 18px 50px -12px rgba(240,80,106,.6), 0 0 0 18px rgba(240,80,106,0) } }
 @keyframes splash-out { to { opacity: 0; visibility: hidden; transform: scale(1.06) } }
 @keyframes draw-ring { from { stroke-dashoffset: var(--ring-full) } }
 @keyframes grow-x { from { transform: scaleX(0) } to { transform: scaleX(1) } }
@@ -81,13 +118,44 @@ body {
 @layer base {
   button { font: inherit; cursor: pointer; }
 }
-h1, h2, h3 { letter-spacing: -0.02em; }
+h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.025em; }
 .press { transition: transform .15s ease, filter .15s ease; }
 .press:active { transform: scale(.96); }
 .ring-draw { animation: draw-ring 1.2s .3s cubic-bezier(.2,.8,.2,1) both; }
 .bar-grow { transform-origin: left; animation: grow-x .9s .2s cubic-bezier(.2,.8,.2,1) both; }
 .scrollbar-none { scrollbar-width: none; }
 .scrollbar-none::-webkit-scrollbar { display: none; }
+
+/* wordmark */
+@keyframes wm-rise { from { opacity: 0; transform: translateY(.6em) rotate(8deg) scale(.7) } to { opacity: 1; transform: none } }
+@keyframes wm-shimmer { to { background-position: -300% 0 } }
+.font-logo { font-family: var(--font-logo); }
+.wm-letter {
+  display: inline-block;
+  background-image: linear-gradient(90deg, var(--wm-a) 0%, var(--wm-b) 25%, var(--wm-c) 50%, var(--wm-d) 75%, var(--wm-a) 100%);
+  background-size: 300% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: wm-rise .8s cubic-bezier(.2,1.3,.3,1) both, wm-shimmer 4.5s linear infinite;
+  animation-delay: calc(var(--i) * 90ms + 150ms), calc(var(--i) * -.4s);
+}
+.wm-letter:hover { transform: translateY(-.12em) rotate(-6deg); transition: transform .2s; }
+body { --wm-a: #2a1f6b; --wm-b: #5b45d6; --wm-c: #8d6bf0; --wm-d: #d8509f; }
+body.night { --wm-a: #f4f2fb; --wm-b: #a9c9ff; --wm-c: #b9a8f7; --wm-d: #f7a8e6; }
+@keyframes sun-bob { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-2.5px) } }
+@keyframes shadow-sway { 0%,100% { transform: scaleX(1) translateX(0) } 50% { transform: scaleX(1.18) translateX(3px) } }
+.mark-sun { animation: sun-bob 3.2s ease-in-out infinite; transform-box: fill-box; }
+.mark-shadow { animation: shadow-sway 3.2s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+
+/* ambient background */
+.glow { position: absolute; border-radius: 9999px; filter: blur(70px); opacity: .55; animation: drift 18s ease-in-out infinite alternate; }
+.glow-a { width: 22rem; height: 22rem; top: -7rem; right: -6rem; background: var(--color-lilac); }
+.glow-b { width: 18rem; height: 18rem; bottom: 10%; left: -8rem; background: var(--color-lime); opacity: .28; animation-duration: 24s; }
+.glow-c { width: 14rem; height: 14rem; top: 45%; right: 5%; background: var(--color-rose); opacity: .18; animation-duration: 30s; }
+body.night .glow-a { opacity: .22; } body.night .glow-b { opacity: .12; } body.night .glow-c { opacity: .1; }
+@keyframes drift { to { transform: translate(40px, 50px) scale(1.15) } }
+.dot-grid { background-image: radial-gradient(var(--color-fg) 1px, transparent 1px); background-size: 26px 26px; opacity: .06; mask-image: linear-gradient(to bottom, #000, transparent 70%); -webkit-mask-image: linear-gradient(to bottom, #000, transparent 70%); }
+@keyframes sun-pulse { 0%,100% { r: 13 } 50% { r: 15 } }
+.sun-live { animation: sun-pulse 2.4s ease-in-out infinite; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; animation-delay: 0ms !important; transition-duration: .001ms !important; }

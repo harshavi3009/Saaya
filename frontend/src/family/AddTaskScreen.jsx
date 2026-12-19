@@ -1,12 +1,12 @@
 import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import * as api from '../shared/api.js'
-import { BackLink, BigButton, Button, CameraIcon, Card, MicIcon, Spinner } from '../shared/ui'
+import { BackLink, BigButton, Button, CameraIcon, Card, Glyph, MicIcon, Spinner } from '../shared/ui'
 import { useFamily } from './FamilyContext.jsx'
 import { KINDS, KIND_ICON, dateStr, fmtTime, pad } from './util.js'
 import { PEOPLE } from '../shared/person.js'
 
-const inputCls = 'w-full min-h-13 px-4 rounded-2xl border-2 border-line bg-white font-semibold outline-none focus:border-ink'
+const inputCls = 'w-full min-h-13 px-4 rounded-2xl border-2 border-line bg-surface font-semibold outline-none focus:border-solid'
 const nowLocal = () => { const d = new Date(); return `${dateStr(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}` }
 const toIso = (v) => (v.length === 16 ? v + ':00' : v)
 
@@ -84,16 +84,16 @@ export default function AddTaskScreen() {
   if (mode === 'drafts') return (
     <div className="p-5 flex flex-col gap-3">
       <BackLink to="/family/today" /><h1 className="text-3xl font-black">Check these tasks</h1>
-      <p className="text-ink-soft text-sm">The AI made these suggestions. Nothing is saved until you confirm.</p>
+      <p className="text-fg-soft text-sm">The AI made these suggestions. Nothing is saved until you confirm.</p>
       {msg && <p className="text-danger text-sm">{msg}</p>}
       {drafts.map((d, i) => (
         <Card key={i} className={d.confidence === 'low' ? 'border-warn' : ''}>
           <div className="flex gap-2 items-center mb-2">
-            <span className="text-2xl">{KIND_ICON[d.kind]}</span>
+            <span className="text-lilac"><Glyph name={KIND_ICON[d.kind]} size={28} /></span>
             <input className={inputCls} value={d.title} onChange={(e) => editDraft(i, 'title', e.target.value)} aria-label="Title" />
           </div>
           <input type="datetime-local" className={inputCls} value={d.due_at.slice(0, 16)} onChange={(e) => editDraft(i, 'due_at', toIso(e.target.value))} aria-label="Due" />
-          <p className="text-sm text-ink-soft mt-2">{d.confidence === 'low' ? '⚠️ Not sure: ' : '✓ '}{d.why} · {fmtTime(d.due_at)}</p>
+          <p className="text-sm text-fg-soft mt-2">{d.confidence === 'low' ? 'Not sure: ' : ''}{d.why} · {fmtTime(d.due_at)}</p>
           <div className="flex gap-2 mt-3">
             <Button disabled={busy} onClick={() => confirm(i)} className="flex-1">Confirm</Button>
             <Button variant="secondary" onClick={() => setDrafts((l) => l.filter((_, j) => j !== i))}>Discard</Button>
@@ -137,7 +137,7 @@ export default function AddTaskScreen() {
         <h2 className="text-xl font-black">Or fill it in</h2>
         <input className={inputCls} placeholder="Title (e.g. BP tablet)" value={form.title} onChange={set('title')} />
         <div className="grid grid-cols-2 gap-3">
-          <select className={inputCls} value={form.kind} onChange={set('kind')}>{KINDS.map((k) => <option key={k} value={k}>{KIND_ICON[k]} {k}</option>)}</select>
+          <select className={inputCls} value={form.kind} onChange={set('kind')}>{KINDS.map((k) => <option key={k} value={k}>{k}</option>)}</select>
           <select className={inputCls} value={form.repeat} onChange={set('repeat')}>
             <option value="none">Once</option><option value="daily">Daily</option><option value="weekly">Weekly</option>
           </select>

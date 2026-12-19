@@ -23,7 +23,7 @@ function Sources({ ids }) {
     <div className="mt-2">
       <button onClick={toggle} className="text-sm font-extrabold underline">Based on {ids.length} event{ids.length > 1 ? 's' : ''} {open ? '▲' : '▼'}</button>
       {open && (
-        <ul className="mt-1 text-sm text-ink-soft list-disc ml-5">
+        <ul className="mt-1 text-sm text-fg-soft list-disc ml-5">
           {(found || []).map((e) => (
             <li key={e.id}>{e.type === 'unknown' ? `Event #${e.id}` : `${describeEvent(e)[1]} (${fmtTime(e.at)})`}</li>
           ))}
@@ -72,7 +72,7 @@ export default function AskScreen() {
           </div>
         )}
         {chat.map((m, i) => m.from === 'me' ? (
-          <div key={i} className="self-end max-w-[85%] bg-ink text-white rounded-[1.5rem] rounded-br-md px-5 py-3 font-bold animate-pop">{m.text}</div>
+          <div key={i} className="self-end max-w-[85%] bg-solid text-on-solid rounded-[1.5rem] rounded-br-md px-5 py-3 font-bold animate-pop">{m.text}</div>
         ) : (
           <div key={i} className="self-start max-w-[92%] flex gap-2 animate-pop">
             <span className="w-9 h-9 rounded-full bg-lilac flex items-center justify-center shrink-0"><SparkIcon size={20} /></span>
@@ -87,15 +87,15 @@ export default function AskScreen() {
           </div>
         ))}
         {busy && (
-          <div className="self-start flex gap-1.5 bg-white rounded-full px-4 py-3 shadow-sm" role="status" aria-label="Thinking">
+          <div className="self-start flex gap-1.5 bg-surface rounded-full px-4 py-3 shadow-sm" role="status" aria-label="Thinking">
             {[0, 1, 2].map((d) => <span key={d} className="w-2.5 h-2.5 rounded-full bg-lilac animate-float" style={{ animationDelay: `${d * 150}ms`, animationDuration: '1s' }} />)}
           </div>
         )}
         <div ref={end} />
       </div>
       <form className="px-4 pt-3 pb-1 flex gap-2" onSubmit={(e) => { e.preventDefault(); ask(q) }}>
-        <input className="flex-1 min-h-14 px-5 rounded-full bg-white border-2 border-line font-semibold outline-none focus:border-ink" placeholder="Ask about Ma's day…" value={q} onChange={(e) => setQ(e.target.value)} />
-        <button type="submit" disabled={busy || !q.trim()} aria-label="Send" className="press w-14 h-14 rounded-full bg-ink text-white flex items-center justify-center disabled:opacity-40"><SendIcon /></button>
+        <input className="flex-1 min-h-14 px-5 rounded-full bg-surface border-2 border-line font-semibold outline-none focus:border-solid" placeholder="Ask about Ma's day…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <button type="submit" disabled={busy || !q.trim()} aria-label="Send" className="press w-14 h-14 rounded-full bg-solid text-on-solid flex items-center justify-center disabled:opacity-40"><SendIcon /></button>
       </form>
     </div>
   )
