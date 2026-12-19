@@ -32,6 +32,16 @@
   --color-sand-100: #ece7fb;
   --color-sand-200: #e6e1f5;
   --color-sand-500: #7d7893;
+  /* saaya-* is used by the public pages (emergency QR, doctor link) */
+  --color-saaya-50: #f5f2ff;
+  --color-saaya-100: #e9e3ff;
+  --color-saaya-200: #e6e1f5;
+  --color-saaya-400: #a49fbb;
+  --color-saaya-500: #6d5bd0;
+  --color-saaya-600: #4f3fb0;
+  --color-saaya-700: #3a3550;
+  --color-saaya-800: #15121f;
+  --color-saaya-900: #15121f;
 
   --radius-card: 1.75rem;
   --font-sans: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, Roboto, "Noto Sans Devanagari", sans-serif;

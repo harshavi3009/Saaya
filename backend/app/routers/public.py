@@ -13,6 +13,7 @@ from ..models import ElderProfile, Person, Task, Event, to_dict
 router = APIRouter(prefix="/api")
 
 ELDER_ID = "ma"
+DOCTOR_DAYS = 7  # the doctor summary covers the last 7 days
 
 
 class DoctorLinkCreate(BaseModel):
@@ -42,12 +43,7 @@ def emergency_info(elder_id: str, session: Session = Depends(get_session)):
         Task.kind == "medicine"
     ).order_by(Task.due_at)).all()
 
-    medicines = []
-    for t in tasks:
-        medicines.append({
-            "name": t.title,
-            "when": t.due_at
-        })
+    medicines = _medicine_times(tasks)
 
     # Get contacts from elder profile
     contacts = prof.contacts if prof.contacts else []
@@ -60,6 +56,17 @@ def emergency_info(elder_id: str, session: Session = Depends(get_session)):
         "medicines": medicines,
         "contacts": contacts,
     }
+
+
+def _medicine_times(tasks) -> list:
+    """[{"name","when"}] with one line per medicine and its time as "07:00" (not a full timestamp)."""
+    out, seen = [], set()
+    for t in tasks:
+        if t.title in seen:
+            continue
+        seen.add(t.title)
+        out.append({"name": t.title, "when": t.due_at[11:16]})
+    return out
 
 
 @router.post("/doctor-links")
@@ -105,53 +112,41 @@ def doctor_summary(token: str, session: Session = Depends(get_session)):
     elder = session.get(Person, elder_id)
     prof = session.get(ElderProfile, elder_id)
 
-    # Get period from token creation
-    created_at = datetime.fromisoformat(token_data["created_at"])
-    period_start = created_at
+    # The doctor sees the last 7 days up to now (not only the time since the link was made,
+    # which would be empty when the doctor opens it straight away).
     period_end = datetime.now()
+    period_start = period_end - timedelta(days=DOCTOR_DAYS)
 
-    # Get all tasks in period for adherence
-    tasks = session.exec(select(Task).where(
+    # Adherence = Ma's medicines that were due in the period
+    med_tasks = session.exec(select(Task).where(
+        Task.assignee_id == elder_id,
+        Task.kind == "medicine",
         Task.due_at >= period_start.isoformat(),
         Task.due_at <= period_end.isoformat()
     ).order_by(Task.due_at)).all()
+    taken = sum(1 for t in med_tasks if t.status == "done")
+    missed = sum(1 for t in med_tasks if t.status == "missed")
 
-    # Calculate adherence
-    taken = sum(1 for t in tasks if t.status == "done")
-    missed = sum(1 for t in tasks if t.status == "missed")
-    medicine_tasks = [t for t in tasks if t.kind == "medicine"]
-    medicine_taken = sum(1 for t in medicine_tasks if t.status == "done")
-    medicine_total = len(medicine_tasks)
+    # Readings, oldest first, in the shape the page draws: [{"at","sys","dia"}] and [{"at","mg_dl"}]
+    def readings(kind: str, fields: tuple) -> list:
+        rows = session.exec(select(Event).where(
+            Event.type == kind,
+            Event.at >= period_start.isoformat(),
+            Event.at <= period_end.isoformat()
+        ).order_by(Event.at)).all()
+        return [{"at": e.at, **{f: (e.data or {}).get(f) for f in fields}} for e in rows][-20:]
 
-    # Get readings (BP, sugar) from events
-    bp_events = session.exec(select(Event).where(
-        Event.type == "reading.bp",
-        Event.at >= period_start.isoformat(),
-        Event.at <= period_end.isoformat()
-    ).order_by(Event.at.desc())).all()
-
-    sugar_events = session.exec(select(Event).where(
-        Event.type == "reading.sugar",
-        Event.at >= period_start.isoformat(),
-        Event.at <= period_end.isoformat()
-    ).order_by(Event.at.desc())).all()
-
-    # Get current medicines
+    # Current medicines (today's list) with how many doses were taken in the period
     today = datetime.now().date().isoformat()
     current_meds = session.exec(select(Task).where(
         Task.due_at.startswith(today),
         Task.assignee_id == elder_id,
         Task.kind == "medicine"
     ).order_by(Task.due_at)).all()
-
     medicines = []
-    for t in current_meds:
-        medicines.append({
-            "name": t.title,
-            "when": t.due_at,
-            "taken": 1 if t.status == "done" else 0,
-            "total": 1
-        })
+    for m in _medicine_times(current_meds):
+        doses = [t for t in med_tasks if t.title == m["name"]]
+        medicines.append({**m, "taken": sum(1 for t in doses if t.status == "done"), "total": len(doses)})
 
     # Get family questions from events (notes)
     question_events = session.exec(select(Event).where(
@@ -175,12 +170,10 @@ def doctor_summary(token: str, session: Session = Depends(get_session)):
         "adherence": {
             "taken": taken,
             "missed": missed,
-            "medicine_taken": medicine_taken,
-            "medicine_total": medicine_total,
         },
         "readings": {
-            "bp": [to_dict(e) for e in bp_events[:20]],  # latest 20
-            "sugar": [to_dict(e) for e in sugar_events[:20]],
+            "bp": readings("reading.bp", ("sys", "dia")),
+            "sugar": readings("reading.sugar", ("mg_dl",)),
         },
         "medicines": medicines,
         "family_questions": family_questions,

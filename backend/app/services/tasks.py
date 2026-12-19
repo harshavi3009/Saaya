@@ -42,7 +42,9 @@ def create_repeats(session: Session, today: Optional[date] = None) -> int:
         last = datetime.fromisoformat(t.due_at).date()
         if t.repeat == "weekly" and (today - last).days % 7 != 0:
             continue
-        exists = session.exec(select(Task).where(Task.due_at == f"{day}T{t.due_at[11:]}",
+        # Same title + person on the same day counts as copied, even at another time: "Due now" (demo)
+        # moves today's copy to the current time, and must not make a second one at the old time.
+        exists = session.exec(select(Task).where(Task.due_at.startswith(day),
                                                  Task.title == t.title,
                                                  Task.assignee_id == t.assignee_id)).first()
         if exists:
