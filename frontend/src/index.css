@@ -1,0 +1,71 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: 'Inter', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  background-color: #fafafa;
+}
+
+#root {
+  min-height: 100vh;
+}
+
+/* Elder Mode specific styles */
+.elder-mode {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.elder-mode button:focus-visible {
+  outline: 3px solid #db7326;
+  outline-offset: 2px;
+}
+
+/* Pulse animation for reminding state */
+@keyframes pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.7; transform: scale(1.02); }
+}
+
+.pulse-animation {
+  animation: pulse 1.5s ease-in-out infinite;
+}
+
+/* Read-aloud highlight */
+@keyframes speak-pulse {
+  0%, 100% { background-color: #fef3e2; }
+  50% { background-color: #fde8d0; }
+}
+
+.speaking {
+  animation: speak-pulse 1s ease-in-out infinite;
+}
+
+/* Green checkmark animation */
+@keyframes checkmark-pop {
+  0% { transform: scale(0); opacity: 0; }
+  50% { transform: scale(1.2); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+.checkmark-pop {
+  animation: checkmark-pop 0.4s ease-out forwards;
+}
+
+/* SOS button pulse */
+@keyframes sos-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.7); }
+  50% { box-shadow: 0 0 0 15px rgba(220, 38, 38, 0); }
+}
+
+.sos-button {
+  animation: sos-pulse 2s infinite;
+}
