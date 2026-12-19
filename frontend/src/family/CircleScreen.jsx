@@ -26,7 +26,12 @@ export default function CircleScreen() {
 
   const makeLink = async () => {
     setBusy(true); setMsg('')
-    try { setLink(await api.createDoctorLink(me, 24)) } catch (e) { setMsg(`Couldn't create the link (${e.message}).`) }
+    try {
+      const l = await api.createDoctorLink(me, 24)
+      // Build the link from the address this page was opened at: the server only knows "localhost",
+      // which on a doctor's phone would point at the phone itself.
+      setLink(l.token ? { ...l, url: `${window.location.origin}/doctor/${l.token}` } : l)
+    } catch (e) { setMsg(`Couldn't create the link (${e.message}).`) }
     setBusy(false)
   }
   const copy = async () => {
