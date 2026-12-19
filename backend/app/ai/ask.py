@@ -3,6 +3,7 @@
 Python picks relevant events (keywords + dates, max 40); the model answers ONLY from them and cites event ids.
 If the answer isn't in the log it says so. Order: AI -> plain Python list of matching events. Never raises.
 """
+import hashlib
 import re
 from datetime import date, timedelta
 from typing import Any, Dict, List
@@ -127,9 +128,11 @@ def ask(session: Session, question: str, asked_by: str) -> Dict[str, Any]:
         return {"answer": f"{DONT_KNOW} Nothing about that between {start:%d %b} and {end:%d %b}.",
                 "source_event_ids": [], "confidence": "low", "provider": "fallback"}
 
-    # Cache key: exact question + exact set of relevant event ids.
-    # If a new event arrives (e.g. Ma taps Done), the key changes -> cache miss -> fresh AI call.
-    key = f"ask:{question}:{','.join(str(i) for i in sorted(valid_ids))}"
+    # Cache key: the question + the exact log lines the model would see (their content, not just ids:
+    # ids restart after /api/demo/reset, so the same id can be a different event). Any new or changed
+    # event (e.g. Ma taps Done) changes the key -> the old answer is never reused for new facts.
+    fingerprint = hashlib.sha1((question.strip().lower() + "\n" + "\n".join(lines)).encode()).hexdigest()
+    key = f"ask:{fingerprint}"
 
     try:
         data, provider = ask_json([
