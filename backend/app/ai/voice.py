@@ -20,7 +20,11 @@ def _on_duty(session) -> Optional[str]:
 
 
 def voice_to_task(text: str, by: str, session=None) -> Dict[str, Any]:
-    """{"draft": TaskDraft, "provider": str}. Never raises."""
+    """{"draft": TaskDraft, "provider": str}. Never raises.
+
+    AI-first order per AGENTS.md: try the model, use recall() only as a
+    last-good cache when all providers fail, then plain-Python fallback.
+    """
     text = (text or "").strip()
     people = people_names(session) if session is not None else {}
     on_duty = _on_duty(session) if session is not None else None
@@ -28,11 +32,8 @@ def voice_to_task(text: str, by: str, session=None) -> Dict[str, Any]:
     now = datetime.now().replace(microsecond=0)
     default_due = _parse_when(text, now)
 
-    # Cache check: reuse last good AI answer for this exact voice text + on-duty person
+    # Cache key: exact voice text + speaker. Stored only after a successful AI call.
     key = f"voice:{by}:{text}"
-    cached = recall(key)
-    if cached:
-        return cached
 
     try:
         names = ", ".join(f"{pid} = {name}" for pid, name in people.items()) or "unknown"
@@ -53,10 +54,14 @@ def voice_to_task(text: str, by: str, session=None) -> Dict[str, Any]:
         ], check=lambda d: d["draft"]["title"])
         draft = clean_draft(data.get("draft"), default_due, default_assignee, people, text)
         result = {"draft": draft, "provider": provider}
-        remember(key, result)
+        remember(key, result)   # save last good AI answer for offline reuse
         return result
     except Exception as e:
         print(f"[ai] voice-task falls back: {e}")
+        # AI unavailable: reuse last good AI answer for this exact key (offline safety net)
+        cached = recall(key)
+        if cached:
+            return cached
         return {"draft": _fallback_draft(text, by, default_assignee, default_due, people), "provider": "fallback"}
 
 

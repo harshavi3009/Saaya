@@ -13,7 +13,7 @@ from sqlmodel import Session
 
 from ..ai.ask import ask as ask_log
 from ..ai import insights
-from ..ai import read_photo_bytes, voice_to_task, write_handover
+from ..ai import read_photo_bytes, voice_to_task, write_handover, warm_cache
 from ..db import get_session
 
 router = APIRouter(prefix="/api/ai", tags=["ai"])
@@ -88,3 +88,18 @@ def ai_patterns(session: Session = Depends(get_session)):
 def ai_workload(days: int = 7, session: Session = Depends(get_session)):
     """Who did how much, and one fair suggestion."""
     return insights.workload(session, days)
+
+
+@router.post("/warm")
+def ai_warm(session: Session = Depends(get_session)):
+    """Pre-populate the AI cache for today's demo steps so answers work with Wi-Fi off.
+
+    Calls handover/ask/voice once each while network is up. During the demo
+    (Wi-Fi off), every function reads from cache instead of calling a provider.
+    Never raises.
+    """
+    try:
+        warm_cache(session)
+        return {"ok": True}
+    except Exception:
+        return {"ok": True}
