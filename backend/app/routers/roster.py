@@ -48,7 +48,8 @@ def create_swap(body: SwapCreate, session: Session = Depends(get_session)):
     session.commit()
     session.refresh(swap)
     log_event("shift.swap_requested", "app", actor_id=body.from_id, data={"swap_id": swap.id, "shift_id": swap.shift_id})
-    send_alert(1, "Swap requested", f"{body.from_id} wants someone to cover a shift.",
+    from ..services.handover import first_name
+    send_alert(1, "Swap requested", f"{first_name(session, body.from_id)} wants someone to cover a shift.",
                [p for p in roster.everyone_but_elder(session) if p != body.from_id])
     return to_dict(swap)
 
@@ -75,4 +76,9 @@ def accept_swap(swap_id: int, body: SwapAccept, session: Session = Depends(get_s
     session.commit()
     session.refresh(swap)
     log_event("shift.swap_accepted", "app", actor_id=body.by, data={"swap_id": swap.id, "by": body.by})
+    # tell everyone (the person who asked most of all) who is covering
+    from ..services.handover import first_name, others
+    when = f"{shift.label} shift on {shift.start[:10]} at {shift.start[11:16]}".strip()
+    send_alert(1, "Shift covered", f"{first_name(session, body.by)} will cover {first_name(session, swap.from_id)}'s {when}.",
+               others(session, body.by))
     return to_dict(swap)

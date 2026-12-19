@@ -20,7 +20,7 @@ export default function RosterScreen() {
       .catch((e) => setError(e.message))
   }, [])
   useEffect(load, [load])
-  useLive((m) => { if (m.kind === 'event' && m.event.type.startsWith('shift.')) load() })
+  useLive((m) => { if (m.kind === 'handover' || (m.kind === 'event' && m.event.type.startsWith('shift.'))) load() })
 
   const act = (fn) => fn().then(load).catch((e) => setError(e.message))
 

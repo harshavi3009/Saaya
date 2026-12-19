@@ -7,7 +7,7 @@ from pydantic import BaseModel
 from sqlmodel import Session, select
 
 from ..db import get_session
-from ..models import Handover, to_dict
+from ..models import Handover, Shift, to_dict
 from ..services import handover as handover_svc, roster
 from ..services.live import now_iso
 
@@ -34,9 +34,24 @@ def ack(handover_id: int, body: AckBody, session: Session = Depends(get_session)
     return to_dict(handover_svc.acknowledge(session, h, body.by))
 
 
+def _shift_for_on_duty(session: Session) -> Optional[Shift]:
+    """No planned shift is running (e.g. late at night): the on-duty person (the lead by default) is
+    still in charge, so record their time since the last shift ended (or since midnight) and end that."""
+    person = roster.on_duty_id(session)
+    if not person:
+        return None
+    now = now_iso()
+    last = session.exec(select(Shift).where(Shift.end <= now, Shift.end >= now[:10]).order_by(Shift.end.desc())).first()
+    shift = Shift(person_id=person, start=last.end if last else now[:10] + "T00:00:00", end=now, label="Extra time")
+    session.add(shift)
+    session.commit()
+    session.refresh(shift)
+    return shift
+
+
 @router.post("/demo/end-shift")
 def end_shift(session: Session = Depends(get_session)):
-    shift = roster.current_shift(session)
+    shift = roster.current_shift(session) or _shift_for_on_duty(session)
     if not shift:
         raise HTTPException(404, "No shift is running right now")
     old_end = shift.end
