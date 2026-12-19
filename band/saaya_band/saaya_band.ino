@@ -1,8 +1,10 @@
 // Saaya Band - ESP32 (owner: Ayaan)
 // Stage 1: Y1 wiring check, Y2 tap patterns, Y3 Wi-Fi + heartbeat.
 // Stage 2: Y4 drop/obstacle detection, Y5 fetch patterns from the server.
+// Stage 4: Y8 CSV logging ('l'), Y9 status line every minute (uptime, free memory, Wi-Fi).
 // Serial Monitor: 115200 baud, line ending "Newline" (or "No line ending").
-// Arduino IDE board: "ESP32 Dev Module".
+// Arduino IDE board: "ESP32 Dev Module", Tools -> Flash Mode -> DIO
+//   (our DevKit V1 boot-loops with the default QIO: "Failed to set QIE bit").
 //
 // Wiring (ESP32 DevKit, powered by the power bank through its USB port):
 //   Servo   brown/black -> GND     red -> VIN (5 V)     orange/yellow -> D13
@@ -26,6 +28,8 @@
 // ---------------- Settings ----------------
 const char* BAND_ID = "band-1";
 
+const bool USE_SERVO = true;   // false = sensor-only testing: the servo never moves, taps still print
+
 const int SERVO_PIN = 13;   // servo signal
 const int TRIG_PIN  = 5;    // HC-SR04 TRIG
 const int ECHO_PIN  = 18;   // HC-SR04 ECHO
@@ -41,6 +45,7 @@ const unsigned long READ_EVERY_MS   = 60;    // one sensor reading every 60 ms
 const unsigned long CALIBRATE_MS    = 3000;  // baseline calibration time at startup
 const unsigned long WARN_COOLDOWN_MS = 3000; // at most one warning every 3 s
 const unsigned long PRINT_EVERY_MS  = 200;   // how often distance is printed
+const unsigned long STATUS_EVERY_MS = 60000; // [stat] line (uptime, memory, Wi-Fi) for the soak test
 
 // Network
 const unsigned long POLL_EVERY_MS      = 1000;   // GET /next every 1 s
@@ -78,6 +83,9 @@ const Pattern* findPattern(const char* name) {
   return nullptr;
 }
 
+// Y8: 'l' switches the Serial output to CSV lines only (one per reading); other messages are hidden
+volatile bool csvMode = false;
+
 // ---------------- Queues between the two cores ----------------
 QueueHandle_t eventQueue;    // core 1 -> core 0: events to POST
 QueueHandle_t patternQueue;  // core 0 -> core 1: pattern names from the server (char[12])
@@ -89,7 +97,7 @@ void sendEvent(const char* type, float distance, float baseline) {
   m.type[sizeof(m.type) - 1] = 0;
   m.distance = distance;
   m.baseline = baseline;
-  if (xQueueSend(eventQueue, &m, 0) != pdTRUE) Serial.println("[server] event queue full, dropped");
+  if (xQueueSend(eventQueue, &m, 0) != pdTRUE && !csvMode) Serial.println("[server] event queue full, dropped");
 }
 
 // =============================================================================
@@ -108,7 +116,7 @@ void startPattern(const char* name) {
   patIndex = 0;
   patStepStart = millis();
   tapper.write(SERVO_TAP);   // step 0 is always a tap-down
-  Serial.printf("[tap] start %s\n", p->name);
+  if (!csvMode) Serial.printf("[tap] start %s\n", p->name);
 }
 
 void updatePattern() {
@@ -118,7 +126,7 @@ void updatePattern() {
   patStepStart = millis();
   if (patIndex >= playing->len) {
     tapper.write(SERVO_REST);
-    Serial.printf("[tap] end %s\n", playing->name);
+    if (!csvMode) Serial.printf("[tap] end %s\n", playing->name);
     playing = nullptr;
     return;
   }
@@ -191,24 +199,29 @@ unsigned long lastReadAt = 0, lastPrintAt = 0, lastWarnAt = 0;
 bool printDistance = true;
 bool warnedOnce = false;
 
-void checkHazards(float m) {
+// Returns "drop", "obstacle" or "" (no warning this reading)
+const char* checkHazards(float m) {
   unsigned long now = millis();
-  if (lastFiveCount < 5) return;
-  if (warnedOnce && now - lastWarnAt < WARN_COOLDOWN_MS) return;
+  if (lastFiveCount < 5) return "";
+  if (warnedOnce && now - lastWarnAt < WARN_COOLDOWN_MS) return "";
 
   if (baselineCm > 0 && m > baselineCm + DROP_CM) {
     startPattern("stop");                       // tap first, tell the server after
-    Serial.printf("[warn] DROP  %.1f cm (baseline %.1f)\n", m, baselineCm);
+    if (!csvMode) Serial.printf("[warn] DROP  %.1f cm (baseline %.1f)\n", m, baselineCm);
     sendEvent("band.drop", m, baselineCm);
-  } else if (m < OBSTACLE_CM) {
-    startPattern("obstacle");
-    Serial.printf("[warn] OBSTACLE  %.1f cm\n", m);
-    sendEvent("band.obstacle", m, -1);
-  } else {
-    return;
+    lastWarnAt = now;
+    warnedOnce = true;
+    return "drop";
   }
-  lastWarnAt = now;
-  warnedOnce = true;
+  if (m < OBSTACLE_CM) {
+    startPattern("obstacle");
+    if (!csvMode) Serial.printf("[warn] OBSTACLE  %.1f cm\n", m);
+    sendEvent("band.obstacle", m, -1);
+    lastWarnAt = now;
+    warnedOnce = true;
+    return "obstacle";
+  }
+  return "";
 }
 
 void updateSensor() {
@@ -220,13 +233,18 @@ void updateSensor() {
   addReading(cm < 0 ? NO_ECHO_CM : cm);
   float m = medianOf(lastFive, lastFiveCount);
 
+  const char* warn = "";
   if (calibrating) {
     if (cm > 0 && calibCount < 64) calibValues[calibCount++] = cm;
     if (now - calibStart >= CALIBRATE_MS) finishCalibration();
   } else {
-    checkHazards(m);
+    warn = checkHazards(m);
   }
 
+  if (csvMode) {   // every reading: ms,raw_cm,median_cm,baseline_cm,warning  (raw -1 = no echo)
+    Serial.printf("%lu,%.1f,%.1f,%.1f,%s\n", now, cm, m, baselineCm, warn);
+    return;
+  }
   if (printDistance && now - lastPrintAt >= PRINT_EVERY_MS) {
     lastPrintAt = now;
     if (cm < 0) Serial.printf("[dist] no echo   median %.1f\n", m);
@@ -239,7 +257,7 @@ void playServerPatterns() {
   if (playing) return;
   char name[12];
   if (xQueueReceive(patternQueue, name, 0) == pdTRUE) {
-    Serial.printf("[server] pattern from server: %s\n", name);
+    if (!csvMode) Serial.printf("[server] pattern from server: %s\n", name);
     startPattern(name);
   }
 }
@@ -251,7 +269,7 @@ unsigned long lastWifiTryAt = 0;
 bool wifiWasUp = false;
 
 void startWifi() {
-  Serial.printf("[wifi] connecting to '%s' ...\n", WIFI_SSID);
+  if (!csvMode) Serial.printf("[wifi] connecting to '%s' ...\n", WIFI_SSID);
   WiFi.mode(WIFI_STA);
   WiFi.begin(WIFI_SSID, WIFI_PASS);
   lastWifiTryAt = millis();
@@ -259,11 +277,11 @@ void startWifi() {
 
 bool checkWifi() {
   bool up = WiFi.status() == WL_CONNECTED;
-  if (up && !wifiWasUp) {
+  if (up && !wifiWasUp && !csvMode) {
     Serial.print("[wifi] connected, band IP = ");
     Serial.println(WiFi.localIP());
   }
-  if (!up && wifiWasUp) Serial.println("[wifi] lost connection, retrying");
+  if (!up && wifiWasUp) if (!csvMode) Serial.println("[wifi] lost connection, retrying");
   wifiWasUp = up;
   if (!up && millis() - lastWifiTryAt > WIFI_RETRY_MS) {
     WiFi.disconnect();
@@ -286,7 +304,7 @@ void postEvent(const EventMsg& m) {
   http.addHeader("Content-Type", "application/json");
   int code = http.POST(body);
   http.end();
-  Serial.printf("[server] POST %s -> %d\n", m.type, code);
+  if (!csvMode) Serial.printf("[server] POST %s -> %d\n", m.type, code);
 }
 
 // GET /api/band/<id>/next  ->  {"pattern":"remind"} or {"pattern":null}
@@ -302,7 +320,7 @@ void pollServer() {
   if (code != 200) {
     static unsigned long lastErrPrint = 0;   // don't flood Serial when the server is down
     if (millis() - lastErrPrint > 10000) {
-      Serial.printf("[server] GET /next failed (%d) - is the server running at %s ?\n", code, SERVER);
+      if (!csvMode) Serial.printf("[server] GET /next failed (%d) - is the server running at %s ?\n", code, SERVER);
       lastErrPrint = millis();
     }
     return;
@@ -317,13 +335,21 @@ void pollServer() {
   String name = body.substring(start, end);
 
   if (!findPattern(name.c_str())) {
-    Serial.printf("[server] ignoring unknown pattern '%s'\n", name.c_str());
+    if (!csvMode) Serial.printf("[server] ignoring unknown pattern '%s'\n", name.c_str());
     return;
   }
   char buf[12];
   strncpy(buf, name.c_str(), sizeof(buf) - 1);
   buf[sizeof(buf) - 1] = 0;
   xQueueSend(patternQueue, buf, 0);
+}
+
+// Y9 soak test: one line a minute; free memory should stay roughly the same for 30 minutes
+void printStatus() {
+  unsigned long s = millis() / 1000;
+  Serial.printf("[stat] up %lum%02lus  free memory %lu bytes (lowest %lu)  wifi %s\n",
+                s / 60, s % 60, (unsigned long)ESP.getFreeHeap(), (unsigned long)ESP.getMinFreeHeap(),
+                WiFi.status() == WL_CONNECTED ? "up" : "down");
 }
 
 void networkTask(void* unused) {
@@ -334,7 +360,7 @@ void networkTask(void* unused) {
     EventMsg m;
     while (xQueueReceive(eventQueue, &m, 0) == pdTRUE) {
       if (up) postEvent(m);
-      else Serial.printf("[server] %s not sent (no Wi-Fi)\n", m.type);
+      else if (!csvMode) Serial.printf("[server] %s not sent (no Wi-Fi)\n", m.type);
     }
     if (up) {
       unsigned long now = millis();
@@ -350,7 +376,8 @@ void networkTask(void* unused) {
 // =============================================================================
 void printHelp() {
   Serial.println("Commands: r=remind  d=done  s=stop  o=obstacle  a=sos_ack");
-  Serial.println("          c=recalibrate  h=heartbeat now  w=wifi status  p=pause/resume distance  ?=help");
+  Serial.println("          c=recalibrate  h=heartbeat now  w=wifi status  p=pause/resume distance");
+  Serial.println("          l=CSV logging on/off (Y8)  i=status line  ?=help");
 }
 
 void handleSerial() {
@@ -376,6 +403,12 @@ void handleSerial() {
         printDistance = !printDistance;
         Serial.println(printDistance ? "[dist] printing on" : "[dist] printing paused");
         break;
+      case 'l':
+        csvMode = !csvMode;
+        if (csvMode) Serial.println("ms,raw_cm,median_cm,baseline_cm,warning");
+        else         Serial.println("[csv] logging off");
+        break;
+      case 'i': printStatus(); break;
       case '?': printHelp(); break;
       default: break;
     }
@@ -392,9 +425,13 @@ void setup() {
   pinMode(TRIG_PIN, OUTPUT);
   pinMode(ECHO_PIN, INPUT);
 
-  tapper.setPeriodHertz(50);
-  tapper.attach(SERVO_PIN, 500, 2400);
-  tapper.write(SERVO_REST);
+  if (USE_SERVO) {
+    tapper.setPeriodHertz(50);
+    tapper.attach(SERVO_PIN, 500, 2400);
+    tapper.write(SERVO_REST);
+  } else {
+    Serial.println("[tap] USE_SERVO = false: servo off, taps only print");   // write() does nothing unattached
+  }
 
   eventQueue   = xQueueCreate(10, sizeof(EventMsg));
   patternQueue = xQueueCreate(5, 12);
@@ -411,5 +448,7 @@ void loop() {
   updateSensor();
   updatePattern();
   playServerPatterns();
+  static unsigned long lastStatusAt = 0;
+  if (!csvMode && millis() - lastStatusAt >= STATUS_EVERY_MS) { lastStatusAt = millis(); printStatus(); }
   delay(1);   // let the other tasks breathe
 }
