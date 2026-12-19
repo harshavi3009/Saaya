@@ -5,8 +5,8 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from .db import create_db
-from .routers import band, core, demo, handovers, roster, tasks_extra, ai
-from .services import escalation, live, seeding
+from .routers import band, core, demo, handovers, roster, tasks_extra, ai, public
+from .services import escalation, live, seeding, telegram_bridge, digest_scheduler
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -14,13 +14,17 @@ async def lifespan(app: FastAPI):
     seeding.seed_if_empty()
     live.set_loop(asyncio.get_running_loop())
     loop_task = asyncio.create_task(escalation.run_loop())
+    tg_task = asyncio.create_task(telegram_bridge.run_telegram_bridge())
+    digest_task = asyncio.create_task(digest_scheduler.run_digest_scheduler())
     yield
     loop_task.cancel()
+    tg_task.cancel()
+    digest_task.cancel()
 
 
 app = FastAPI(title="Saaya API", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
-for r in (core, tasks_extra, roster, handovers, band, ai, demo):
+for r in (core, tasks_extra, roster, handovers, band, ai, demo, public):
     app.include_router(r.router)
 
 

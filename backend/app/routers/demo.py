@@ -4,7 +4,7 @@ from sqlmodel import Session
 
 from ..db import get_session
 from ..models import Task, to_dict
-from ..services import band, handover as handover_svc, seeding
+from ..services import band, handover as handover_svc, seeding, digest_scheduler
 from ..services.live import broadcast, now_iso
 
 router = APIRouter(prefix="/api/demo")
@@ -36,3 +36,10 @@ def due_now(task_id: int, session: Session = Depends(get_session)):
     out = to_dict(task)
     broadcast({"kind": "task", "task": out})
     return out
+
+
+@router.post("/trigger-digest")
+async def trigger_digest():
+    """Manually trigger nightly digest (for demo)."""
+    await digest_scheduler.trigger_digest_now()
+    return {"ok": True, "message": "Nightly digest triggered"}
