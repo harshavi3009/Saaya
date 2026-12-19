@@ -20,7 +20,7 @@ def _do_step(session: Session, task: Task, step: int) -> None:
     title = task.title
     if step <= 1:
         log_event("task.reminded", "system", task_id=task.id, data={"step": step})
-        band.queue_pattern("remind")
+        band.queue_pattern("remind", medicine=task.kind == "medicine")
         send_alert(step, f"Time for {title}", f"{title} is due ({_hhmm(task)}).", [task.assignee_id or "ma"], task.id)
         return
     duty = roster.on_duty_id(session)

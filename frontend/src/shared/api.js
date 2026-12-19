@@ -75,6 +75,9 @@ export const events = ({ since_id, limit = 50, types } = {}) =>
 export const demoReset = () => post('/api/demo/reset')
 export const demoDueNow = (taskId) => post(`/api/demo/due-now/${taskId}`)
 export const demoEndShift = () => post('/api/demo/end-shift')
+// "Medicine buzz only": the band then taps only for medicine reminders (also "Meds now")
+export const bandMode = () => get('/api/demo/band-mode')
+export const setBandMode = (medicine_only) => post('/api/demo/band-mode', { medicine_only })
 
 // ----- Aditya: AI -----
 export const aiHandover = (shift_id) => post('/api/ai/handover', { shift_id })

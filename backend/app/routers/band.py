@@ -48,4 +48,5 @@ def band_event(body: BandEvent):
 
 @router.get("/band/{band_id}/next")
 def band_next(band_id: str):
-    return {"pattern": band.pop_next(band_id)}
+    # medicine_only: the band skips its own drop/obstacle taps while this is true
+    return {"pattern": band.pop_next(band_id), "medicine_only": band.medicine_only()}
