@@ -3,7 +3,7 @@ from collections import defaultdict, deque
 from typing import Optional
 
 queues: dict = defaultdict(deque)
-known_bands: set = {"band1"}  # patterns without a target go to every known band
+known_bands: set = {"band-1"}  # patterns without a target go to every known band
 
 
 def touch(band_id: str) -> None:
