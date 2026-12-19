@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react'
-import { api } from '../api/api'
+import api, { getApiBase } from '../api/api'
 import NowCard from './NowCard'
 import WhatsToday from './WhatsToday'
 import SOSButton from './SOSButton'
 import LanguageToggle from './LanguageToggle'
+import ConnectionStatus from './ConnectionStatus'
 
 const TEXTS = {
   en: {
@@ -13,6 +14,8 @@ const TEXTS = {
     loading: "Loading...",
     error: "Could not load tasks",
     noTasks: "All done for now!",
+    offline: "Offline - showing cached data",
+    reconnecting: "Reconnecting...",
   },
   hi: {
     title: "माँ की देखभाल",
@@ -21,6 +24,8 @@ const TEXTS = {
     loading: "लोड हो रहा है...",
     error: "टास्क लोड नहीं हो सके",
     noTasks: "अभी के लिए सब पूरा!",
+    offline: "ऑफलाइन - कैश्ड डेटा दिखा रहे हैं",
+    reconnecting: "पुनः कनेक्ट हो रहा है...",
   },
 }
 
@@ -34,37 +39,100 @@ export default function ElderMode() {
   const [showWhatsToday, setShowWhatsToday] = useState(false)
   const [showSOSConfirm, setShowSOSConfirm] = useState(false)
   const [speaking, setSpeaking] = useState(false)
+  const [wsConnected, setWsConnected] = useState(false)
+  const [reconnecting, setReconnecting] = useState(false)
   const wsRef = useRef(null)
+  const reconnectTimeoutRef = useRef(null)
+  const reconnectAttempts = useRef(0)
   const speakQueueRef = useRef([])
+  const cachedDataRef = useRef({ nowTask: null, nextTask: null, todayTasks: [] })
 
   const t = TEXTS[lang]
 
-  // Initialize WebSocket for live updates
-  useEffect(() => {
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
-    const wsUrl = `${protocol}//${window.location.host}/ws`
-    wsRef.current = new WebSocket(wsUrl)
-
-    wsRef.current.onmessage = (event) => {
-      try {
-        const msg = JSON.parse(event.data)
-        handleWSMessage(msg)
-      } catch (e) {
-        console.warn('WS parse error', e)
-      }
-    }
-
-    wsRef.current.onclose = () => {
-      // Reconnect after 3 seconds
-      setTimeout(() => {
-        if (wsRef.current?.readyState === WebSocket.CLOSED) {
-          window.location.reload()
-        }
-      }, 3000)
-    }
-
-    return () => wsRef.current?.close()
+  // Build WebSocket URL from API base
+  const buildWsUrl = useCallback(() => {
+    const apiBase = getApiBase()
+    // Convert http(s)://host/api -> ws(s)://host/ws
+    const wsProtocol = apiBase.startsWith('https') ? 'wss:' : 'ws:'
+    const host = apiBase.replace(/^https?:\/\//, '').replace(/\/api$/, '')
+    return `${wsProtocol}//${host}/ws`
   }, [])
+
+  // Initialize WebSocket for live updates with exponential backoff
+  const connectWS = useCallback(() => {
+    if (wsRef.current?.readyState === WebSocket.OPEN) return
+    
+    const wsUrl = buildWsUrl()
+    
+    try {
+      wsRef.current = new WebSocket(wsUrl)
+      
+      wsRef.current.onopen = () => {
+        console.log('WS connected')
+        setWsConnected(true)
+        setReconnecting(false)
+        reconnectAttempts.current = 0
+        // Refetch data on reconnect
+        fetchElderNow()
+        fetchElderToday()
+      }
+
+      wsRef.current.onmessage = (event) => {
+        try {
+          const msg = JSON.parse(event.data)
+          handleWSMessage(msg)
+        } catch (e) {
+          console.warn('WS parse error', e)
+        }
+      }
+
+      wsRef.current.onclose = () => {
+        console.log('WS closed')
+        setWsConnected(false)
+        scheduleReconnect()
+      }
+
+      wsRef.current.onerror = (err) => {
+        console.warn('WS error', err)
+      }
+    } catch (e) {
+      console.error('WS creation failed', e)
+      scheduleReconnect()
+    }
+  }, [buildWsUrl])
+
+  const scheduleReconnect = useCallback(() => {
+    if (reconnectTimeoutRef.current) clearTimeout(reconnectTimeoutRef.current)
+    
+    setReconnecting(true)
+    const delay = Math.min(1000 * Math.pow(2, reconnectAttempts.current), 30000)
+    reconnectAttempts.current += 1
+    
+    reconnectTimeoutRef.current = setTimeout(() => {
+      connectWS()
+    }, delay)
+  }, [connectWS])
+
+  // Cleanup on unmount
+  useEffect(() => {
+    connectWS()
+    return () => {
+      if (reconnectTimeoutRef.current) clearTimeout(reconnectTimeoutRef.current)
+      wsRef.current?.close()
+    }
+  }, [connectWS])
+
+  // Monitor online/offline
+  useEffect(() => {
+    const handleOnline = () => connectWS()
+    const handleOffline = () => setWsConnected(false)
+    window.addEventListener('online', handleOnline)
+    window.addEventListener('offline', handleOffline)
+    return () => {
+      window.removeEventListener('online', handleOnline)
+      window.removeEventListener('offline', handleOffline)
+    }
+  }, [connectWS])
 
   const handleWSMessage = useCallback((msg) => {
     if (msg.kind === 'task' && msg.task) {
@@ -86,10 +154,20 @@ export default function ElderMode() {
   const fetchElderNow = async () => {
     try {
       const data = await api.getElderNow()
-      setNowTask(data.now || null)
-      setNextTask(data.next || null)
+      const now = data.now || null
+      const next = data.next || null
+      setNowTask(now)
+      setNextTask(next)
+      // Cache successful response
+      cachedDataRef.current.nowTask = now
+      cachedDataRef.current.nextTask = next
     } catch (e) {
       console.error('Failed to fetch elder now:', e)
+      // Use cached data if available
+      if (cachedDataRef.current.nowTask) {
+        setNowTask(cachedDataRef.current.nowTask)
+        setNextTask(cachedDataRef.current.nextTask)
+      }
     }
   }
 
@@ -97,11 +175,20 @@ export default function ElderMode() {
     try {
       const tasks = await api.getElderToday()
       setTodayTasks(tasks)
+      cachedDataRef.current.todayTasks = tasks
       setLoading(false)
+      setError(null)
     } catch (e) {
       console.error('Failed to fetch elder today:', e)
-      setError(t.error)
-      setLoading(false)
+      // Use cached data if available
+      if (cachedDataRef.current.todayTasks.length > 0) {
+        setTodayTasks(cachedDataRef.current.todayTasks)
+        setLoading(false)
+        setError(t.offline)
+      } else {
+        setError(t.error)
+        setLoading(false)
+      }
     }
   }
 
@@ -181,6 +268,7 @@ export default function ElderMode() {
       <header className="bg-white border-b border-saaya-200 px-4 py-3 flex items-center justify-between sticky top-0 z-10">
         <h1 className="text-xl font-semibold text-saaya-800">{t.title}</h1>
         <div className="flex items-center gap-3">
+          <ConnectionStatus connected={wsConnected} reconnecting={reconnecting} lang={lang} />
           <LanguageToggle lang={lang} onChange={setLang} />
           <SOSButton 
             onPress={() => setShowSOSConfirm(true)} 

@@ -1,12 +1,24 @@
 /**
  * Saaya API helper
  * All calls go to relative /api/... (Vite proxies to backend)
+ * For demo on hotspot, set VITE_API_BASE=http://<IP>:8000/api or use localStorage 'apiBase'
  */
 
-const API_BASE = '/api'
+// Allow override via env (Vite) or localStorage for demo on phone hotspot
+const getApiBase = () => {
+  if (typeof window !== 'undefined') {
+    const stored = localStorage.getItem('apiBase')
+    if (stored) return stored
+  }
+  // Vite env var at build time
+  if (import.meta.env.VITE_API_BASE) return import.meta.env.VITE_API_BASE
+  // Default: relative (proxied by Vite in dev)
+  return '/api'
+}
 
 async function request(path, options = {}) {
-  const url = `${API_BASE}${path}`
+  const base = getApiBase()
+  const url = `${base}${path}`
   const headers = {
     'Content-Type': 'application/json',
     ...options.headers,
@@ -126,7 +138,7 @@ export const api = {
     const form = new FormData()
     form.append('file', file)
     form.append('kind', kind)
-    return fetch(`${API_BASE}/ai/read-photo`, {
+    return fetch(`${getApiBase()}/ai/read-photo`, {
       method: 'POST',
       body: form,
     }).then(r => r.json())
@@ -144,6 +156,15 @@ export const api = {
   demoReset: () => request('/demo/reset', { method: 'POST' }),
   demoDueNow: (task_id) => request(`/demo/due-now/${task_id}`, { method: 'POST' }),
   demoEndShift: () => request('/demo/end-shift', { method: 'POST' }),
+
+  // Config helpers for demo
+  setApiBase: (base) => {
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('apiBase', base)
+    }
+  },
+  getApiBase,
 }
 
+export { getApiBase }
 export default api
