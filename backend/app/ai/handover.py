@@ -119,6 +119,8 @@ def write_handover(session: Session, shift_id: int) -> Dict[str, Any]:
     except Exception as e:
         print(f"[ai] handover falls back: {e}")
         cached = recall(key)
-        if cached:
+        # Reuse the saved AI text only if it was written for exactly these facts. Shift ids restart after
+        # /api/demo/reset, so "handover:1" may belong to an earlier demo run; tasks may also have changed since.
+        if cached and all(cached.get(k) == facts[k] for k in facts):
             return cached
         return facts | {"text": _plain_text(shift, facts), "provider": "fallback"}
