@@ -26,6 +26,8 @@ SYNONYMS = {
     "missed": ["missed"], "miss": ["missed"], "ate": ["meal", "breakfast", "lunch", "dinner"],
     "eat": ["meal", "breakfast", "lunch", "dinner"], "walk": ["walk"], "sos": ["sos"],
     "handover": ["handover"], "swap": ["swap", "shift"],
+    "blood": ["bp"], "pressure": ["bp"], "glucose": ["sugar"], "diabetes": ["sugar"], "reading": ["reading"],
+    "readings": ["reading"], "work": ["done"], "helped": ["done"], "help": ["done"], "busy": ["done"],
 }
 STOP = {"did", "does", "do", "has", "have", "the", "a", "an", "her", "his", "ma", "is", "was", "were", "what",
         "when", "who", "how", "many", "much", "any", "all", "take", "taken", "took", "today", "yesterday", "week",
@@ -106,10 +108,47 @@ def _pick(session: Session, question: str):
 
     scored = [(score(lines[e.id]), e) for e in events]
     hits = [e for s, e in sorted(scored, key=lambda x: (-x[0], -x[1].id)) if s > 0][:MAX_EVENTS]
-    if not hits and not terms:                # general question ("how was Ma today?"): most recent events
+    if not hits:                              # general question, or no word matched: the most recent events
         hits = events[:MAX_EVENTS]
     hits.sort(key=lambda e: e.id)
-    return [lines[e.id] for e in hits], {e.id for e in hits}, (start, end)
+    return [lines[e.id] for e in hits], {e.id for e in hits}, (start, end), _facts(events, people)
+
+
+def _facts(events, people: Dict[str, str]) -> List[str]:
+    """Counts and trends worked out in Python for the whole period (the model must not count by itself)."""
+    out = []
+    done = {}
+    for e in events:
+        if e.type == "task.done":
+            who = first_name(people, e.actor_id or (e.data or {}).get("by"))
+            done[who] = done.get(who, 0) + 1
+    if done:
+        out.append("Tasks marked done, by person: " + ", ".join(f"{k} {v}" for k, v in sorted(done.items(), key=lambda x: -x[1])))
+    missed = sum(1 for e in events if e.type == "task.missed")
+    out.append(f"Tasks missed: {missed}")
+    for kind, label, fmt in (("reading.bp", "BP readings (oldest first)", lambda d: f"{d.get('sys')}/{d.get('dia')}"),
+                             ("reading.sugar", "Sugar readings mg/dL (oldest first)", lambda d: f"{d.get('mg_dl')}")):
+        rows = sorted((e for e in events if e.type == kind), key=lambda e: e.at)
+        if rows:
+            out.append(f"{label}: " + ", ".join(f"{e.at[5:10]} {fmt(e.data or {})}" for e in rows))
+    out += _trends(events)
+    return out
+
+
+def _trends(events) -> List[str]:
+    """'BP trend: rising (average 132 -> 141)': first half of the readings vs the second half."""
+    out = []
+    for kind, label, field in (("reading.bp", "BP (top number)", "sys"), ("reading.sugar", "Sugar", "mg_dl")):
+        vals = [float((e.data or {}).get(field)) for e in sorted(events, key=lambda e: e.at)
+                if e.type == kind and isinstance((e.data or {}).get(field), (int, float))]
+        if len(vals) < 4:
+            continue
+        half = len(vals) // 2
+        a, b = sum(vals[:half]) / half, sum(vals[half:]) / (len(vals) - half)
+        change = (b - a) / a if a else 0
+        word = "rising" if change > 0.03 else "falling" if change < -0.03 else "steady"
+        out.append(f"{label} trend: {word} (average of the earlier readings {a:.0f}, later readings {b:.0f})")
+    return out
 
 
 def ask(session: Session, question: str, asked_by: str) -> Dict[str, Any]:
@@ -119,7 +158,7 @@ def ask(session: Session, question: str, asked_by: str) -> Dict[str, Any]:
     last-good cache when all providers fail, then plain-Python fallback.
     """
     try:
-        lines, valid_ids, (start, end) = _pick(session, question)
+        lines, valid_ids, (start, end), facts = _pick(session, question)
     except Exception as e:
         print(f"[ai] ask: reading the log failed: {e}")
         return {"answer": DONT_KNOW, "source_event_ids": [], "confidence": "low", "provider": "fallback"}
@@ -131,16 +170,19 @@ def ask(session: Session, question: str, asked_by: str) -> Dict[str, Any]:
     # Cache key: the question + the exact log lines the model would see (their content, not just ids:
     # ids restart after /api/demo/reset, so the same id can be a different event). Any new or changed
     # event (e.g. Ma taps Done) changes the key -> the old answer is never reused for new facts.
-    fingerprint = hashlib.sha1((question.strip().lower() + "\n" + "\n".join(lines)).encode()).hexdigest()
+    fingerprint = hashlib.sha1((question.strip().lower() + "\n" + "\n".join(facts + lines)).encode()).hexdigest()
     key = f"ask:{fingerprint}"
 
     try:
         data, provider = ask_json([
             {"role": "system", "content": "You are Saaya. Answer a family member's question about their elder, Ma, "
-                                          "using ONLY the care log lines given. Each line starts with #id. "
+                                          "using ONLY the facts and care log lines given. Each log line starts with #id. "
+                                          "The facts were counted by the app and are correct: use them for "
+                                          "'how many', 'who did most' and 'is it going up' questions. "
                                           f"If the log doesn't answer it, the answer is \"{DONT_KNOW}\". " + RULES},
             {"role": "user", "content": (
-                f"Today is {date.today():%A %d %b %Y}.\nCare log ({start:%d %b} to {end:%d %b}):\n" + "\n".join(lines) +
+                f"Today is {date.today():%A %d %b %Y}.\nFacts ({start:%d %b} to {end:%d %b}):\n" + "\n".join(facts) +
+                f"\nCare log ({start:%d %b} to {end:%d %b}):\n" + "\n".join(lines) +
                 f"\n\nQuestion: {question}\n\n"
                 "Reply with ONLY JSON: {\"answer\": \"1-3 short sentences\", \"source_event_ids\": [ids of the lines used], "
                 "\"confidence\": \"high\" or \"low\"}")},

@@ -49,7 +49,10 @@ def voice_to_task(text: str, by: str, session=None) -> Dict[str, Any]:
                 "\"notes\", \"confidence\", \"why\"}}\n"
                 "title: short, e.g. \"Give Ma her BP tablet\". kind: medicine|meal|walk|check|appointment|chore|bill|other. "
                 "due_at: ISO time; if no time is said use the next sensible time. repeat: none|daily|weekly. "
-                "assignee_id: a person id from the list; if nobody is named use the on-duty person. "
+                "assignee_id: a person id from the list. Things Ma does herself (take a tablet, eye drops, eat, "
+                "walk, drink water) go to \"ma\", so her phone and band remind her. Things for the family (buy, pay, "
+                "book, take her to the doctor) go to the person named, else the on-duty person. "
+                "notes: useful extra details from the note (dose, place, how); \"\" if there are none. "
                 "confidence: high if the note is clear, else low. why: the words that support it.")},
         ], check=lambda d: d["draft"]["title"])
         draft = clean_draft(data.get("draft"), default_due, default_assignee, people, text)
