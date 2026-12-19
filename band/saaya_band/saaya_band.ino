@@ -1,5 +1,6 @@
 // Saaya Band - ESP32 (owner: Ayaan)
 // Stage 1: Y1 wiring check, Y2 tap patterns, Y3 Wi-Fi + heartbeat.
+// Stage 2: Y4 drop/obstacle detection, Y5 fetch patterns from the server.
 // Serial Monitor: 115200 baud, line ending "Newline" (or "No line ending").
 // Arduino IDE board: "ESP32 Dev Module".
 //
@@ -10,6 +11,12 @@
 //           (no resistors: on 3.3 V the echo is 3.3 V, safe for the ESP32.
 //            If it only prints "no echo" on 3V3, move VCC to VIN and see the
 //            warning in band/WIRING.md before connecting ECHO directly.)
+//
+// How it is split:
+//   Core 1 (loop): reads the sensor, decides drop/obstacle, plays taps. Never touches Wi-Fi,
+//                  so a slow or missing server can never delay a safety warning.
+//   Core 0 (networkTask): Wi-Fi, heartbeat, sending events, asking the server for patterns.
+//   They talk through two FreeRTOS queues (events out, patterns in).
 
 #include <WiFi.h>
 #include <HTTPClient.h>
@@ -19,152 +26,332 @@
 // ---------------- Settings ----------------
 const char* BAND_ID = "band-1";
 
-const int SERVO_PIN = 13;   // servo signal (orange/yellow wire)
-const int TRIG_PIN  = 5;    // HC-SR04 TRIG (direct)
-const int ECHO_PIN  = 18;   // HC-SR04 ECHO (through 1k + 2k voltage divider!)
+const int SERVO_PIN = 13;   // servo signal
+const int TRIG_PIN  = 5;    // HC-SR04 TRIG
+const int ECHO_PIN  = 18;   // HC-SR04 ECHO
 
 const int SERVO_REST = 0;   // angle when not tapping
 const int SERVO_TAP  = 60;  // angle that presses the wrist; tune on the real band
 
-const unsigned long DISTANCE_EVERY_MS  = 100;    // Y1: print distance every 100 ms
-const unsigned long HEARTBEAT_EVERY_MS = 10000;  // contract: band.heartbeat every 10 s
+// Detection (Y4) - tune these on real stairs and a table edge
+const float DROP_CM     = 25;    // warn if the floor is this much further than the baseline (stairs going down)
+const float OBSTACLE_CM = 40;    // warn if something is closer than this
+const float NO_ECHO_CM  = 400;   // "no echo" counts as very far away (a deep drop)
+const unsigned long READ_EVERY_MS   = 60;    // one sensor reading every 60 ms
+const unsigned long CALIBRATE_MS    = 3000;  // baseline calibration time at startup
+const unsigned long WARN_COOLDOWN_MS = 3000; // at most one warning every 3 s
+const unsigned long PRINT_EVERY_MS  = 200;   // how often distance is printed
+
+// Network
+const unsigned long POLL_EVERY_MS      = 1000;   // GET /next every 1 s
+const unsigned long HEARTBEAT_EVERY_MS = 10000;  // band.heartbeat every 10 s
 const unsigned long WIFI_RETRY_MS      = 5000;   // retry Wi-Fi every 5 s if down
-const int HTTP_TIMEOUT_MS = 1500;                // never hang long on the server
+const int HTTP_TIMEOUT_MS = 1500;
 
 // ---------------- Tap patterns (contract) ----------------
 // Each list alternates: tap-down ms, rest ms, tap-down ms, rest ms, ...
-const uint16_t P_REMIND[]  = {800, 300};                                   // 1 long tap
-const uint16_t P_DONE[]    = {150, 150, 150, 150};                         // 2 short taps
-const uint16_t P_STOP[]    = {100,100, 100,100, 100,400,                   // 3 quick taps x3
-                              100,100, 100,100, 100,400,
-                              100,100, 100,100, 100,400};
-const uint16_t P_OBSTACLE[] = {80,80, 80,80, 80,80, 80,80, 80,80, 80,80,   // fast taps for ~2 s
+const uint16_t P_REMIND[]   = {800, 300};                                  // 1 long tap
+const uint16_t P_DONE[]     = {150, 150, 150, 150};                        // 2 short taps
+const uint16_t P_STOP[]     = {100,100, 100,100, 100,400,                  // 3 quick taps x3
+                               100,100, 100,100, 100,400,
+                               100,100, 100,100, 100,400};
+const uint16_t P_OBSTACLE[] = {80,80, 80,80, 80,80, 80,80, 80,80, 80,80,  // fast taps for ~2 s
                                80,80, 80,80, 80,80, 80,80, 80,80, 80,80};
-const uint16_t P_SOS_ACK[] = {400, 400, 400, 400, 400, 400};               // 3 slow taps
+const uint16_t P_SOS_ACK[]  = {400, 400, 400, 400, 400, 400};              // 3 slow taps
 
 #define LEN(a) (sizeof(a) / sizeof(a[0]))
 
+struct Pattern { const char* name; const uint16_t* steps; int len; };
+const Pattern PATTERNS[] = {
+  {"remind",   P_REMIND,   LEN(P_REMIND)},
+  {"done",     P_DONE,     LEN(P_DONE)},
+  {"stop",     P_STOP,     LEN(P_STOP)},
+  {"obstacle", P_OBSTACLE, LEN(P_OBSTACLE)},
+  {"sos_ack",  P_SOS_ACK,  LEN(P_SOS_ACK)},
+};
+
+// Message sent from core 1 to core 0 (defined up here so Arduino's auto-prototypes can see it)
+struct EventMsg { char type[20]; float distance; float baseline; };
+
+const Pattern* findPattern(const char* name) {
+  for (const Pattern& p : PATTERNS) if (strcmp(p.name, name) == 0) return &p;
+  return nullptr;
+}
+
+// ---------------- Queues between the two cores ----------------
+QueueHandle_t eventQueue;    // core 1 -> core 0: events to POST
+QueueHandle_t patternQueue;  // core 0 -> core 1: pattern names from the server (char[12])
+
+// distance / baseline: -1 = not included
+void sendEvent(const char* type, float distance, float baseline) {
+  EventMsg m;
+  strncpy(m.type, type, sizeof(m.type) - 1);
+  m.type[sizeof(m.type) - 1] = 0;
+  m.distance = distance;
+  m.baseline = baseline;
+  if (xQueueSend(eventQueue, &m, 0) != pdTRUE) Serial.println("[server] event queue full, dropped");
+}
+
+// =============================================================================
+// Core 1: taps + sensor
+// =============================================================================
 Servo tapper;
 
-// Pattern player state (non-blocking)
-const uint16_t* patSteps = nullptr;
-int patLen = 0;
+const Pattern* playing = nullptr;
 int patIndex = 0;
 unsigned long patStepStart = 0;
-const char* patName = "";
 
-unsigned long lastDistanceAt = 0;
-unsigned long lastHeartbeatAt = 0;
-unsigned long lastWifiTryAt = 0;
-bool wifiWasUp = false;
-
-// ---------------- Tap player ----------------
 void startPattern(const char* name) {
-  const uint16_t* steps = nullptr;
-  int len = 0;
-  if      (strcmp(name, "remind")   == 0) { steps = P_REMIND;   len = LEN(P_REMIND); }
-  else if (strcmp(name, "done")     == 0) { steps = P_DONE;     len = LEN(P_DONE); }
-  else if (strcmp(name, "stop")     == 0) { steps = P_STOP;     len = LEN(P_STOP); }
-  else if (strcmp(name, "obstacle") == 0) { steps = P_OBSTACLE; len = LEN(P_OBSTACLE); }
-  else if (strcmp(name, "sos_ack")  == 0) { steps = P_SOS_ACK;  len = LEN(P_SOS_ACK); }
-  else { Serial.printf("[tap] unknown pattern '%s'\n", name); return; }
-
-  patSteps = steps;
-  patLen = len;
+  const Pattern* p = findPattern(name);
+  if (!p) { Serial.printf("[tap] unknown pattern '%s'\n", name); return; }
+  playing = p;               // a new pattern replaces whatever was playing
   patIndex = 0;
   patStepStart = millis();
-  patName = name;
   tapper.write(SERVO_TAP);   // step 0 is always a tap-down
-  Serial.printf("[tap] start %s\n", name);
+  Serial.printf("[tap] start %s\n", p->name);
 }
-
-bool patternPlaying() { return patSteps != nullptr; }
 
 void updatePattern() {
-  if (!patternPlaying()) return;
-  if (millis() - patStepStart < patSteps[patIndex]) return;
-
+  if (!playing) return;
+  if (millis() - patStepStart < playing->steps[patIndex]) return;
   patIndex++;
   patStepStart = millis();
-  if (patIndex >= patLen) {            // finished
+  if (patIndex >= playing->len) {
     tapper.write(SERVO_REST);
-    Serial.printf("[tap] end %s\n", patName);
-    patSteps = nullptr;
+    Serial.printf("[tap] end %s\n", playing->name);
+    playing = nullptr;
     return;
   }
-  // even index = tap down, odd index = rest
-  tapper.write(patIndex % 2 == 0 ? SERVO_TAP : SERVO_REST);
+  tapper.write(patIndex % 2 == 0 ? SERVO_TAP : SERVO_REST);  // even = tap, odd = rest
 }
 
-// ---------------- Ultrasonic ----------------
-// Returns distance in cm, or -1 if no echo (too far / wiring problem).
+// Distance in cm, or -1 if no echo.
 float readDistanceCm() {
   digitalWrite(TRIG_PIN, LOW);
   delayMicroseconds(2);
   digitalWrite(TRIG_PIN, HIGH);
   delayMicroseconds(10);
   digitalWrite(TRIG_PIN, LOW);
-  unsigned long us = pulseIn(ECHO_PIN, HIGH, 25000);  // max ~4 m, waits at most 25 ms
+  unsigned long us = pulseIn(ECHO_PIN, HIGH, 25000);  // waits at most 25 ms
   if (us == 0) return -1;
   return us / 58.0;
 }
 
-// ---------------- Wi-Fi + server ----------------
+// Median of the last 5 readings (ignores single bad readings)
+float lastFive[5];
+int lastFiveCount = 0, lastFivePos = 0;
+
+void addReading(float cm) {
+  lastFive[lastFivePos] = cm;
+  lastFivePos = (lastFivePos + 1) % 5;
+  if (lastFiveCount < 5) lastFiveCount++;
+}
+
+float medianOf(float* values, int n) {
+  float s[64];
+  if (n > 64) n = 64;
+  for (int i = 0; i < n; i++) s[i] = values[i];
+  for (int i = 1; i < n; i++) {           // insertion sort (n is small)
+    float v = s[i]; int j = i - 1;
+    while (j >= 0 && s[j] > v) { s[j + 1] = s[j]; j--; }
+    s[j + 1] = v;
+  }
+  return s[n / 2];
+}
+
+// Calibration: the band learns how far the floor normally is
+bool calibrating = false;
+unsigned long calibStart = 0;
+float calibValues[64];
+int calibCount = 0;
+float baselineCm = -1;   // -1 = unknown, drop warnings off
+
+void startCalibration() {
+  calibrating = true;
+  calibStart = millis();
+  calibCount = 0;
+  Serial.println("[cal] calibrating for 3 s - hold the band still, pointing at the floor ahead");
+}
+
+void finishCalibration() {
+  calibrating = false;
+  if (calibCount < 5) {
+    baselineCm = -1;
+    Serial.println("[cal] FAILED: no floor seen. Drop warnings OFF, obstacle warnings ON. Type 'c' to retry.");
+    return;
+  }
+  baselineCm = medianOf(calibValues, calibCount);
+  Serial.printf("[cal] baseline = %.1f cm  (drop if > %.1f cm, obstacle if < %.1f cm)\n",
+                baselineCm, baselineCm + DROP_CM, OBSTACLE_CM);
+  if (baselineCm < OBSTACLE_CM + 10)
+    Serial.println("[cal] WARNING: floor is very close; obstacle warnings may fire all the time. Tilt the band up a bit.");
+}
+
+unsigned long lastReadAt = 0, lastPrintAt = 0, lastWarnAt = 0;
+bool printDistance = true;
+bool warnedOnce = false;
+
+void checkHazards(float m) {
+  unsigned long now = millis();
+  if (lastFiveCount < 5) return;
+  if (warnedOnce && now - lastWarnAt < WARN_COOLDOWN_MS) return;
+
+  if (baselineCm > 0 && m > baselineCm + DROP_CM) {
+    startPattern("stop");                       // tap first, tell the server after
+    Serial.printf("[warn] DROP  %.1f cm (baseline %.1f)\n", m, baselineCm);
+    sendEvent("band.drop", m, baselineCm);
+  } else if (m < OBSTACLE_CM) {
+    startPattern("obstacle");
+    Serial.printf("[warn] OBSTACLE  %.1f cm\n", m);
+    sendEvent("band.obstacle", m, -1);
+  } else {
+    return;
+  }
+  lastWarnAt = now;
+  warnedOnce = true;
+}
+
+void updateSensor() {
+  unsigned long now = millis();
+  if (now - lastReadAt < READ_EVERY_MS) return;
+  lastReadAt = now;
+
+  float cm = readDistanceCm();
+  addReading(cm < 0 ? NO_ECHO_CM : cm);
+  float m = medianOf(lastFive, lastFiveCount);
+
+  if (calibrating) {
+    if (cm > 0 && calibCount < 64) calibValues[calibCount++] = cm;
+    if (now - calibStart >= CALIBRATE_MS) finishCalibration();
+  } else {
+    checkHazards(m);
+  }
+
+  if (printDistance && now - lastPrintAt >= PRINT_EVERY_MS) {
+    lastPrintAt = now;
+    if (cm < 0) Serial.printf("[dist] no echo   median %.1f\n", m);
+    else        Serial.printf("[dist] %.1f cm   median %.1f\n", cm, m);
+  }
+}
+
+// Server patterns (remind/done/sos_ack) wait until the current pattern has finished
+void playServerPatterns() {
+  if (playing) return;
+  char name[12];
+  if (xQueueReceive(patternQueue, name, 0) == pdTRUE) {
+    Serial.printf("[server] pattern from server: %s\n", name);
+    startPattern(name);
+  }
+}
+
+// =============================================================================
+// Core 0: Wi-Fi + server
+// =============================================================================
+unsigned long lastWifiTryAt = 0;
+bool wifiWasUp = false;
+
 void startWifi() {
   Serial.printf("[wifi] connecting to '%s' ...\n", WIFI_SSID);
   WiFi.mode(WIFI_STA);
-  WiFi.begin(WIFI_SSID, WIFI_PASS);   // does not block; we check status in loop()
+  WiFi.begin(WIFI_SSID, WIFI_PASS);
   lastWifiTryAt = millis();
 }
 
-void checkWifi() {
+bool checkWifi() {
   bool up = WiFi.status() == WL_CONNECTED;
   if (up && !wifiWasUp) {
     Serial.print("[wifi] connected, band IP = ");
     Serial.println(WiFi.localIP());
   }
-  if (!up && wifiWasUp) Serial.println("[wifi] lost connection");
+  if (!up && wifiWasUp) Serial.println("[wifi] lost connection, retrying");
   wifiWasUp = up;
-
   if (!up && millis() - lastWifiTryAt > WIFI_RETRY_MS) {
     WiFi.disconnect();
     startWifi();
   }
+  return up;
 }
 
-// POST /api/band/event. extra = extra JSON fields, e.g. "\"rssi\":-60" (or "" for none).
-bool postBandEvent(const char* type, const String& extra) {
-  if (WiFi.status() != WL_CONNECTED) {
-    Serial.printf("[server] skip %s (no Wi-Fi)\n", type);
-    return false;
-  }
+void postEvent(const EventMsg& m) {
+  String body = String("{\"band_id\":\"") + BAND_ID + "\",\"type\":\"" + m.type + "\"";
+  if (strcmp(m.type, "band.heartbeat") == 0) { body += ",\"rssi\":"; body += WiFi.RSSI(); }
+  if (m.distance >= 0) { body += ",\"distance_cm\":"; body += String(m.distance, 1); }
+  if (m.baseline >= 0) { body += ",\"baseline_cm\":"; body += String(m.baseline, 1); }
+  body += "}";
+
   HTTPClient http;
   http.setConnectTimeout(HTTP_TIMEOUT_MS);
   http.setTimeout(HTTP_TIMEOUT_MS);
   http.begin(String(SERVER) + "/api/band/event");
   http.addHeader("Content-Type", "application/json");
-
-  String body = String("{\"band_id\":\"") + BAND_ID + "\",\"type\":\"" + type + "\"";
-  if (extra.length() > 0) { body += ","; body += extra; }
-  body += "}";
-
   int code = http.POST(body);
   http.end();
-  Serial.printf("[server] POST %s -> %d\n", type, code);
-  return code == 200;
+  Serial.printf("[server] POST %s -> %d\n", m.type, code);
 }
 
-void sendHeartbeat() {
-  postBandEvent("band.heartbeat", String("\"rssi\":") + WiFi.RSSI());
+// GET /api/band/<id>/next  ->  {"pattern":"remind"} or {"pattern":null}
+void pollServer() {
+  HTTPClient http;
+  http.setConnectTimeout(HTTP_TIMEOUT_MS);
+  http.setTimeout(HTTP_TIMEOUT_MS);
+  http.begin(String(SERVER) + "/api/band/" + BAND_ID + "/next");
+  int code = http.GET();
+  String body = code == 200 ? http.getString() : "";
+  http.end();
+
+  if (code != 200) {
+    static unsigned long lastErrPrint = 0;   // don't flood Serial when the server is down
+    if (millis() - lastErrPrint > 10000) {
+      Serial.printf("[server] GET /next failed (%d) - is the server running at %s ?\n", code, SERVER);
+      lastErrPrint = millis();
+    }
+    return;
+  }
+
+  const char* key = "\"pattern\":\"";
+  int start = body.indexOf(key);
+  if (start < 0) return;                      // "pattern": null -> nothing to do
+  start += strlen(key);
+  int end = body.indexOf('"', start);
+  if (end < 0) return;
+  String name = body.substring(start, end);
+
+  if (!findPattern(name.c_str())) {
+    Serial.printf("[server] ignoring unknown pattern '%s'\n", name.c_str());
+    return;
+  }
+  char buf[12];
+  strncpy(buf, name.c_str(), sizeof(buf) - 1);
+  buf[sizeof(buf) - 1] = 0;
+  xQueueSend(patternQueue, buf, 0);
 }
 
-// ---------------- Serial commands (testing) ----------------
+void networkTask(void* unused) {
+  startWifi();
+  unsigned long lastPoll = 0, lastHeartbeat = 0;
+  for (;;) {
+    bool up = checkWifi();
+    EventMsg m;
+    while (xQueueReceive(eventQueue, &m, 0) == pdTRUE) {
+      if (up) postEvent(m);
+      else Serial.printf("[server] %s not sent (no Wi-Fi)\n", m.type);
+    }
+    if (up) {
+      unsigned long now = millis();
+      if (now - lastPoll >= POLL_EVERY_MS) { lastPoll = now; pollServer(); }
+      if (now - lastHeartbeat >= HEARTBEAT_EVERY_MS) { lastHeartbeat = now; sendEvent("band.heartbeat", -1, -1); }
+    }
+    vTaskDelay(pdMS_TO_TICKS(50));
+  }
+}
+
+// =============================================================================
+// Serial commands (testing)
+// =============================================================================
 void printHelp() {
   Serial.println("Commands: r=remind  d=done  s=stop  o=obstacle  a=sos_ack");
-  Serial.println("          h=heartbeat now  w=wifi status  p=pause/resume distance  ?=help");
+  Serial.println("          c=recalibrate  h=heartbeat now  w=wifi status  p=pause/resume distance  ?=help");
 }
-
-bool printDistance = true;
 
 void handleSerial() {
   while (Serial.available()) {
@@ -175,7 +362,8 @@ void handleSerial() {
       case 's': startPattern("stop");     break;
       case 'o': startPattern("obstacle"); break;
       case 'a': startPattern("sos_ack");  break;
-      case 'h': sendHeartbeat();          break;
+      case 'c': startCalibration();       break;
+      case 'h': sendEvent("band.heartbeat", -1, -1); break;
       case 'w':
         if (WiFi.status() == WL_CONNECTED) {
           Serial.print("[wifi] up, IP = "); Serial.print(WiFi.localIP());
@@ -189,12 +377,12 @@ void handleSerial() {
         Serial.println(printDistance ? "[dist] printing on" : "[dist] printing paused");
         break;
       case '?': printHelp(); break;
-      default: break;   // ignore newlines and other characters
+      default: break;
     }
   }
 }
 
-// ---------------- Setup + loop ----------------
+// =============================================================================
 void setup() {
   Serial.begin(115200);
   delay(300);
@@ -208,31 +396,20 @@ void setup() {
   tapper.attach(SERVO_PIN, 500, 2400);
   tapper.write(SERVO_REST);
 
-  startWifi();
+  eventQueue   = xQueueCreate(10, sizeof(EventMsg));
+  patternQueue = xQueueCreate(5, 12);
+
+  // Wi-Fi + server run on core 0; loop() runs on core 1
+  xTaskCreatePinnedToCore(networkTask, "network", 8192, nullptr, 1, nullptr, 0);
+
   printHelp();
+  startCalibration();
 }
 
 void loop() {
-  unsigned long now = millis();
-
   handleSerial();
+  updateSensor();
   updatePattern();
-  checkWifi();
-
-  // Y1: distance every 100 ms
-  if (now - lastDistanceAt >= DISTANCE_EVERY_MS) {
-    lastDistanceAt = now;
-    float cm = readDistanceCm();
-    if (printDistance) {
-      if (cm < 0) Serial.println("[dist] no echo");
-      else        Serial.printf("[dist] %.1f cm\n", cm);
-    }
-  }
-
-  // Y3: heartbeat every 10 s (skip while tapping so the HTTP call can't stretch a tap)
-  if (WiFi.status() == WL_CONNECTED && !patternPlaying() &&
-      now - lastHeartbeatAt >= HEARTBEAT_EVERY_MS) {
-    lastHeartbeatAt = now;
-    sendHeartbeat();
-  }
+  playServerPatterns();
+  delay(1);   // let the other tasks breathe
 }
