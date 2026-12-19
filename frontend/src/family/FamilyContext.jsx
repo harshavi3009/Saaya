@@ -1,4 +1,5 @@
-import { createContext, useCallback, useContext, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { USE_MOCK, health } from '../shared/api.js'
 import { useLive } from '../shared/live.js'
 import { PEOPLE, getPerson } from '../shared/person.js'
 
@@ -25,6 +26,16 @@ export function FamilyProvider({ children }) {
   const [alert, setAlert] = useState(null)
   const [unseen, setUnseen] = useState(0)
   const timer = useRef()
+  const [online, setOnline] = useState(true)
+
+  // Ping the server every 8 s so a dropped connection is visible instead of silent.
+  useEffect(() => {
+    if (USE_MOCK) return
+    const ping = () => health().then(() => setOnline(true)).catch(() => setOnline(false))
+    ping()
+    const id = setInterval(ping, 8000)
+    return () => clearInterval(id)
+  }, [])
 
   const onMessage = useCallback((m) => {
     if (m.kind !== 'alert') return
@@ -40,7 +51,7 @@ export function FamilyProvider({ children }) {
   const clearUnseen = useCallback(() => setUnseen(0), [])
 
   return (
-    <Ctx.Provider value={{ me, role, alert, dismissAlert, unseen, clearUnseen }}>
+    <Ctx.Provider value={{ me, role, online, alert, dismissAlert, unseen, clearUnseen }}>
       {children}
     </Ctx.Provider>
   )
