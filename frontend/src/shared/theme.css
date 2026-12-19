@@ -68,8 +68,10 @@ body {
   -webkit-tap-highlight-color: transparent;
   overflow-x: hidden;
 }
+@layer base {
+  button { font: inherit; cursor: pointer; }
+}
 h1, h2, h3 { letter-spacing: -0.02em; }
-button { font: inherit; cursor: pointer; }
 .press { transition: transform .15s ease, filter .15s ease; }
 .press:active { transform: scale(.96); }
 .ring-draw { animation: draw-ring 1.2s .3s cubic-bezier(.2,.8,.2,1) both; }
