@@ -202,8 +202,8 @@ export default function ElderPage() {
     <div className="elder-mode min-h-screen bg-page flex flex-col">
       {!started && (
         <button onClick={start}
-          className="fixed inset-0 z-[60] bg-ink/90 text-white text-3xl font-bold flex items-center justify-center p-8 text-center">
-          {t.tapToStart}
+          className="fixed inset-0 z-[60] bg-ink/90 text-white flex items-center justify-center p-8 text-center">
+          <span className="text-3xl font-bold">{t.tapToStart}</span>
         </button>
       )}
 
@@ -229,8 +229,8 @@ export default function ElderPage() {
           <div className="text-center py-12 text-ink">
             <p className="text-2xl">{t.error}</p>
             <button onClick={() => { setLoading(true); refresh() }}
-              className="mt-6 px-8 py-4 bg-ink text-white rounded-xl text-2xl">
-              {t.retry}
+              className="mt-6 px-8 py-4 bg-ink text-white rounded-xl">
+              <span className="text-3xl">{t.retry}</span>
             </button>
           </div>
         ) : (
@@ -245,9 +245,9 @@ export default function ElderPage() {
 
             <button
               onClick={openWhatsToday}
-              className="w-full mt-6 py-5 px-6 rounded-2xl text-2xl font-semibold bg-white border-2 border-line text-ink shadow-sm"
+              className="w-full mt-6 py-5 px-6 rounded-2xl bg-white border-2 border-line text-ink shadow-sm"
             >
-              {t.whatsToday}
+              <span className="text-3xl font-semibold">{t.whatsToday}</span>
             </button>
 
             {showWhatsToday && (

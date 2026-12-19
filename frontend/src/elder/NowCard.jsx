@@ -154,7 +154,7 @@ export default function NowCard({ task, nextTask, onDone, speaking, lang }) {
         <button
           onClick={() => onDone(task.id)}
           disabled={isDone}
-          className={`flex-1 py-6 px-6 rounded-xl font-bold text-3xl transition-all ${
+          className={`flex-1 py-6 px-6 rounded-xl transition-all ${
             isDone 
               ? 'bg-green-500 text-white cursor-default' 
               : 'bg-ink text-white hover:bg-ink active:scale-[0.98] focus:ring-4 focus:ring-lilac'
@@ -162,14 +162,14 @@ export default function NowCard({ task, nextTask, onDone, speaking, lang }) {
           aria-label={lang === 'hi' ? 'पूरा किया' : 'Mark as done'}
         >
           {isDone ? (
-            <span className="flex items-center justify-center gap-2 animate-pop">
+            <span className="flex items-center justify-center gap-2 animate-pop text-3xl font-bold">
               <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
               </svg>
               {lang === 'hi' ? 'पूरा हुआ' : 'Done'}
             </span>
           ) : (
-            lang === 'hi' ? 'पूरा किया' : 'Mark Done'
+            <span className="text-3xl font-bold">{lang === 'hi' ? 'पूरा किया' : 'Mark Done'}</span>
           )}
         </button>
 

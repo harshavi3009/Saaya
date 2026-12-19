@@ -41,15 +41,15 @@ export default function SOSConfirmModal({ lang, texts, onConfirm, onCancel }) {
         <div className="flex gap-3">
           <button
             onClick={onCancel}
-            className="flex-1 py-3 px-6 rounded-xl font-semibold text-lg text-ink bg-lilac-soft hover:bg-lilac-soft transition-colors"
+            className="flex-1 py-4 px-4 rounded-xl text-ink bg-lilac-soft hover:bg-lilac-soft transition-colors"
           >
-            {lang === 'hi' ? 'नहीं, रद्द करें' : 'No, Cancel'}
+            <span className="text-2xl font-bold">{lang === 'hi' ? 'नहीं, रद्द करें' : 'No, Cancel'}</span>
           </button>
           <button
             onClick={onConfirm}
-            className="flex-1 py-3 px-6 rounded-xl font-semibold text-lg text-white bg-red-600 hover:bg-red-700 transition-colors"
+            className="flex-1 py-4 px-4 rounded-xl text-white bg-red-600 hover:bg-red-700 transition-colors"
           >
-            {lang === 'hi' ? 'हाँ, SOS भेजें' : 'Yes, Send SOS'}
+            <span className="text-2xl font-bold">{lang === 'hi' ? 'हाँ, SOS भेजें' : 'Yes, Send SOS'}</span>
           </button>
         </div>
       </div>
