@@ -16,7 +16,8 @@ export default function TodayScreen() {
   const [busy, setBusy] = useState(false)
 
   const load = useCallback(() => {
-    Promise.all([api.tasks(), api.onDuty()])
+    // On-duty is a nice-to-have: if it fails, still show the tasks.
+    Promise.all([api.tasks(), api.onDuty().catch(() => null)])
       .then(([t, d]) => { setTasks(t); setDuty(d); setError('') })
       .catch((e) => setError(e.message))
   }, [])
