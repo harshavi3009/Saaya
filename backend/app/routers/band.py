@@ -11,7 +11,7 @@ router = APIRouter(prefix="/api")
 
 
 class BandEvent(BaseModel):
-    band_id: str = "band1"
+    band_id: str = "band-1"
     type: str
     distance_cm: Optional[float] = None
     baseline_cm: Optional[float] = None
