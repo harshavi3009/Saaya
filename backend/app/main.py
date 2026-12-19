@@ -8,8 +8,8 @@ from sqlmodel import Session, select
 
 from .db import create_db, engine
 from .models import ElderProfile, Person
-from .routers import core
-from .services import live
+from .routers import band, core, handovers, roster, tasks_extra
+from .services import escalation, live
 
 PEOPLE = [
     ("ma", "Ma (Sunita Sharma)", "elder"),
@@ -45,12 +45,15 @@ async def lifespan(app: FastAPI):
     create_db()
     seed_if_empty()
     live.set_loop(asyncio.get_running_loop())
+    loop_task = asyncio.create_task(escalation.run_loop())
     yield
+    loop_task.cancel()
 
 
 app = FastAPI(title="Saaya API", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
-app.include_router(core.router)
+for r in (core, tasks_extra, roster, handovers, band):
+    app.include_router(r.router)
 
 
 @app.websocket("/ws")
