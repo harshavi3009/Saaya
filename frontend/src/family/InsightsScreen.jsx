@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
 import * as api from '../shared/api.js'
-import { Badge, Button, Card, Spinner } from '../shared/ui'
+import { Avatar, BackLink, Badge, Button, Card, Spinner } from '../shared/ui'
 import { useFamily } from './FamilyContext.jsx'
 import { fmtDay, fmtTime, nameOf } from './util.js'
 
@@ -18,14 +17,16 @@ function useBlock(fn) {
 
 function Block({ title, state, retry, children }) {
   return (
-    <section>
-      <h2 className="font-semibold mb-2">{title}</h2>
+    <section className="flex flex-col gap-3">
+      <h2 className="text-xl font-black">{title}</h2>
       {state.loading ? <Spinner label="Thinking…" /> : state.error ? (
-        <Card className="border-danger text-sm">The AI isn't available right now. Everything else still works. <button className="underline font-medium" onClick={retry}>Try again</button></Card>
+        <Card tone="rose" className="text-sm font-semibold">The AI isn't available right now. Everything else still works. <button className="underline font-extrabold" onClick={retry}>Try again</button></Card>
       ) : children(state.data)}
     </section>
   )
 }
+
+const BAR = { ma: 'bg-rose', rohan: 'bg-sun', priya: 'bg-sky', amit: 'bg-lilac', meena: 'bg-mint' }
 
 export default function InsightsScreen() {
   const { me } = useFamily()
@@ -47,50 +48,55 @@ export default function InsightsScreen() {
   }
 
   return (
-    <div className="p-4 flex flex-col gap-5">
-      <div><Link to="/family/more" className="text-brand-700">← More</Link><h1 className="text-2xl font-bold">Insights</h1></div>
-      {err && <p className="text-danger text-sm">{err}</p>}
+    <div className="p-5 flex flex-col gap-6">
+      <div className="animate-fade-up"><BackLink to="/family/more" /><h1 className="text-3xl font-black mt-2">Insights</h1></div>
+      {err && <p className="text-danger text-sm font-semibold">{err}</p>}
 
-      <Block title="📰 Today's digest" state={digest} retry={rDigest}>{(d) => (
-        <Card>
-          <p>{d.text}</p>
-          <div className="flex gap-2 mt-3">
-            <Badge tone="ok">{d.stats.done} done</Badge><Badge tone="danger">{d.stats.missed} missed</Badge><Badge>{d.stats.pending} pending</Badge>
+      <Block title="Today's digest" state={digest} retry={rDigest}>{(d) => (
+        <Card tone="lilac">
+          <p className="text-lg font-bold leading-snug">{d.text}</p>
+          <div className="grid grid-cols-3 gap-2 mt-4">
+            {[['Done', d.stats.done, 'bg-mint'], ['Missed', d.stats.missed, 'bg-rose'], ['Pending', d.stats.pending, 'bg-white/70']].map(([l, n, c]) => (
+              <div key={l} className={`${c} rounded-2xl py-3 text-center`}><div className="text-3xl font-black">{n}</div><div className="text-xs font-extrabold text-ink-soft">{l}</div></div>
+            ))}
           </div>
         </Card>)}</Block>
 
-      <Block title="🕳️ Gaps in the roster" state={gaps} retry={rGaps}>{(d) => (
-        <div className="flex flex-col gap-2">
-          {d.gaps.length === 0 && d.clashes.length === 0 && <Card className="text-ok">No gaps or clashes this week 🎉</Card>}
+      <Block title="Gaps in the roster" state={gaps} retry={rGaps}>{(d) => (
+        <div className="flex flex-col gap-3">
+          {d.gaps.length === 0 && d.clashes.length === 0 && <Card tone="mint" className="font-extrabold">No gaps or clashes this week 🎉</Card>}
           {d.gaps.map((g, i) => (
-            <Card key={i} className="border-warn">
-              <div className="font-medium">{g.message}</div>
-              <div className="text-sm text-sand-500">{fmtDay(g.start)} · {fmtTime(g.start)}–{fmtTime(g.end)}</div>
-              {assigned[i] ? <p className="text-ok font-semibold mt-2">Assigned to {nameOf(g.suggested_person_id)} ✓</p>
-                : g.suggested_person_id && <Button className="mt-2" onClick={() => assign(g, i)}>Assign to {nameOf(g.suggested_person_id)}</Button>}
+            <Card key={i} tone="sun" i={i}>
+              <div className="font-black text-lg leading-snug">{g.message}</div>
+              <div className="text-sm font-bold text-ink-soft">{fmtDay(g.start)} · {fmtTime(g.start)}–{fmtTime(g.end)}</div>
+              {assigned[i] ? <p className="font-black mt-3 animate-pop">Assigned to {nameOf(g.suggested_person_id)} ✓</p>
+                : g.suggested_person_id && <Button className="mt-3" onClick={() => assign(g, i)}>Assign to {nameOf(g.suggested_person_id)}</Button>}
             </Card>
           ))}
-          {d.clashes.map((c, i) => <Card key={'c' + i} className="border-warn">⚠️ {c.message}</Card>)}
+          {d.clashes.map((c, i) => <Card key={'c' + i} tone="sun" className="font-bold">⚠️ {c.message}</Card>)}
         </div>)}</Block>
 
-      <Block title="🔍 Patterns" state={patterns} retry={rPat}>{(d) => (
-        d.items.length === 0 ? <Card className="text-sand-500">No patterns yet. Check back after a few days of data.</Card> :
-        <div className="flex flex-col gap-2">
-          {d.items.map((p, i) => <Card key={i} className="flex gap-3 items-start">
-            <Badge tone={p.severity === 'watch' ? 'warn' : 'brand'}>{p.severity}</Badge><span>{p.message}</span></Card>)}
+      <Block title="Patterns" state={patterns} retry={rPat}>{(d) => (
+        d.items.length === 0 ? <Card className="text-muted font-semibold">No patterns yet. Check back after a few days of data.</Card> :
+        <div className="flex flex-col gap-3">
+          {d.items.map((p, i) => <Card key={i} tone={p.severity === 'watch' ? 'rose' : 'sky'} i={i} className="flex gap-3 items-start">
+            <Badge tone="glass">{p.severity}</Badge><span className="font-bold leading-snug">{p.message}</span></Card>)}
         </div>)}</Block>
 
-      <Block title="⚖️ Who's doing the care" state={load} retry={rLoad}>{(d) => (
+      <Block title="Who's doing the care" state={load} retry={rLoad}>{(d) => (
         <Card>
-          <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-4">
             {d.people.map((p) => (
-              <div key={p.id}>
-                <div className="flex justify-between text-sm"><span className="font-medium">{p.name}</span><span className="text-sand-500">{p.done} tasks · {Math.round(p.share * 100)}%</span></div>
-                <div className="h-3 rounded-full bg-sand-100 overflow-hidden"><div className="h-full bg-brand-600 rounded-full" style={{ width: `${Math.round(p.share * 100)}%` }} /></div>
+              <div key={p.id} className="flex items-center gap-3">
+                <Avatar id={p.id} size={40} />
+                <div className="flex-1">
+                  <div className="flex justify-between text-sm font-extrabold"><span>{p.name}</span><span className="text-muted">{p.done} tasks · {Math.round(p.share * 100)}%</span></div>
+                  <div className="h-4 rounded-full bg-page overflow-hidden mt-1"><div className={`h-full rounded-full bar-grow ${BAR[p.id] || 'bg-lilac'}`} style={{ width: `${Math.round(p.share * 100)}%` }} /></div>
+                </div>
               </div>
             ))}
           </div>
-          {d.suggestion && <p className="mt-3 text-sm bg-brand-50 rounded-xl p-3">💡 {d.suggestion}</p>}
+          {d.suggestion && <p className="mt-4 font-bold bg-lilac-soft rounded-2xl p-4 leading-snug">💡 {d.suggestion}</p>}
         </Card>)}</Block>
     </div>
   )

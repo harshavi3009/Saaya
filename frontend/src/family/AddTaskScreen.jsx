@@ -1,12 +1,12 @@
 import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import * as api from '../shared/api.js'
-import { BigButton, Button, Card, Spinner } from '../shared/ui'
+import { BackLink, BigButton, Button, CameraIcon, Card, MicIcon, Spinner } from '../shared/ui'
 import { useFamily } from './FamilyContext.jsx'
 import { KINDS, KIND_ICON, dateStr, fmtTime, pad } from './util.js'
 import { PEOPLE } from '../shared/person.js'
 
-const inputCls = 'w-full min-h-12 px-3 rounded-xl border border-sand-200 bg-white'
+const inputCls = 'w-full min-h-13 px-4 rounded-2xl border-2 border-line bg-white font-semibold outline-none focus:border-ink'
 const nowLocal = () => { const d = new Date(); return `${dateStr(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}` }
 const toIso = (v) => (v.length === 16 ? v + ':00' : v)
 
@@ -82,9 +82,9 @@ export default function AddTaskScreen() {
   }
 
   if (mode === 'drafts') return (
-    <div className="p-4 flex flex-col gap-3">
-      <h1 className="text-2xl font-bold">Check these tasks</h1>
-      <p className="text-sand-500 text-sm">The AI made these suggestions. Nothing is saved until you confirm.</p>
+    <div className="p-5 flex flex-col gap-3">
+      <BackLink to="/family/today" /><h1 className="text-3xl font-black">Check these tasks</h1>
+      <p className="text-ink-soft text-sm">The AI made these suggestions. Nothing is saved until you confirm.</p>
       {msg && <p className="text-danger text-sm">{msg}</p>}
       {drafts.map((d, i) => (
         <Card key={i} className={d.confidence === 'low' ? 'border-warn' : ''}>
@@ -93,7 +93,7 @@ export default function AddTaskScreen() {
             <input className={inputCls} value={d.title} onChange={(e) => editDraft(i, 'title', e.target.value)} aria-label="Title" />
           </div>
           <input type="datetime-local" className={inputCls} value={d.due_at.slice(0, 16)} onChange={(e) => editDraft(i, 'due_at', toIso(e.target.value))} aria-label="Due" />
-          <p className="text-sm text-sand-500 mt-2">{d.confidence === 'low' ? '⚠️ Not sure: ' : '✓ '}{d.why} · {fmtTime(d.due_at)}</p>
+          <p className="text-sm text-ink-soft mt-2">{d.confidence === 'low' ? '⚠️ Not sure: ' : '✓ '}{d.why} · {fmtTime(d.due_at)}</p>
           <div className="flex gap-2 mt-3">
             <Button disabled={busy} onClick={() => confirm(i)} className="flex-1">Confirm</Button>
             <Button variant="secondary" onClick={() => setDrafts((l) => l.filter((_, j) => j !== i))}>Discard</Button>
@@ -105,18 +105,24 @@ export default function AddTaskScreen() {
   )
 
   return (
-    <div className="p-4 flex flex-col gap-4">
-      <h1 className="text-2xl font-bold">Add task</h1>
+    <div className="p-5 flex flex-col gap-4">
+      <div className="animate-fade-up"><BackLink to="/family/today" /><h1 className="text-3xl font-black mt-2">Add task</h1></div>
       {busy && <Spinner label={msg || 'Please wait…'} />}
       {!busy && msg && <p className="text-danger text-sm">{msg}</p>}
 
       <div className="grid grid-cols-2 gap-3">
         <input ref={fileRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={scan} />
-        <Button variant="secondary" className="whitespace-nowrap px-2" disabled={busy} onClick={() => fileRef.current.click()}>📷 Scan photo</Button>
-        <Button variant={listening ? 'danger' : 'secondary'} className="whitespace-nowrap px-2" disabled={busy} onClick={toggleVoice}>{listening ? '⏹ Stop' : '🎤 Voice note'}</Button>
+        <button disabled={busy} onClick={() => fileRef.current.click()} className="press animate-fade-up bg-sun rounded-[1.75rem] p-5 min-h-36 flex flex-col justify-between text-left disabled:opacity-50">
+          <span className="w-12 h-12 rounded-full bg-white/70 flex items-center justify-center"><CameraIcon /></span>
+          <span><span className="block text-xl font-black leading-tight">Scan photo</span><span className="text-sm font-bold text-ink-soft">Prescription or slip</span></span>
+        </button>
+        <button disabled={busy} onClick={toggleVoice} className={`press animate-fade-up bg-rose rounded-[1.75rem] p-5 min-h-36 flex flex-col justify-between text-left disabled:opacity-50 ${listening ? 'animate-pulse-ring' : ''}`} style={{ animationDelay: '80ms' }}>
+          <span className={`w-12 h-12 rounded-full flex items-center justify-center ${listening ? 'bg-danger text-white' : 'bg-white/70'}`}><MicIcon /></span>
+          <span><span className="block text-xl font-black leading-tight">{listening ? 'Listening…' : 'Voice note'}</span><span className="text-sm font-bold text-ink-soft">{listening ? 'Tap to stop' : 'Say it in Hindi or English'}</span></span>
+        </button>
       </div>
 
-      <Card className="flex flex-col gap-2">
+      <Card tone="lilacSoft" className="flex flex-col gap-3">
         <div className="flex gap-2">
           <select className={inputCls} value={lang} onChange={(e) => setLang(e.target.value)} aria-label="Voice language">
             <option value="en-IN">English</option><option value="hi-IN">हिंदी</option>
@@ -128,7 +134,7 @@ export default function AddTaskScreen() {
       </Card>
 
       <form onSubmit={submitManual} className="flex flex-col gap-3">
-        <h2 className="font-semibold">Or fill it in</h2>
+        <h2 className="text-xl font-black">Or fill it in</h2>
         <input className={inputCls} placeholder="Title (e.g. BP tablet)" value={form.title} onChange={set('title')} />
         <div className="grid grid-cols-2 gap-3">
           <select className={inputCls} value={form.kind} onChange={set('kind')}>{KINDS.map((k) => <option key={k} value={k}>{KIND_ICON[k]} {k}</option>)}</select>

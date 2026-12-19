@@ -1,5 +1,5 @@
-import { Navigate, Route, Routes } from 'react-router-dom'
-import { AlertBanner, BottomNav, ErrorBoundary } from '../shared/ui'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { AlertBanner, BellIcon, BottomNav, ChatIcon, ErrorBoundary, GridIcon, HomeIcon, UsersIcon } from '../shared/ui'
 import { getPerson } from '../shared/person.js'
 import { FamilyProvider, useFamily } from './FamilyContext.jsx'
 import TodayScreen from './TodayScreen.jsx'
@@ -13,31 +13,35 @@ import CircleScreen from './CircleScreen.jsx'
 
 function Shell() {
   const { alert, dismissAlert, unseen, online } = useFamily()
+  const { pathname } = useLocation()
   const nav = [
-    { to: '/family/today', label: 'Today', icon: '📅' },
-    { to: '/family/roster', label: 'Roster', icon: '👥' },
-    { to: '/family/alerts', label: 'Alerts', icon: '🔔', badge: unseen },
-    { to: '/family/ask', label: 'Ask', icon: '💬' },
-    { to: '/family/more', label: 'More', icon: '☰' },
+    { to: '/family/today', label: 'Today', Icon: HomeIcon },
+    { to: '/family/roster', label: 'Roster', Icon: UsersIcon },
+    { to: '/family/alerts', label: 'Alerts', Icon: BellIcon, badge: unseen },
+    { to: '/family/ask', label: 'Ask', Icon: ChatIcon },
+    { to: '/family/more', label: 'More', Icon: GridIcon },
   ]
   return (
-    <div className="max-w-md mx-auto min-h-screen pb-20">
+    <div className="max-w-md mx-auto min-h-screen pb-28">
       <div className="sticky top-0 z-40">
-        {!online && <div className="bg-sand-500 text-white text-center text-sm py-1">Can't reach the server. Retrying…</div>}
+        {!online && <div className="bg-ink text-white text-center text-sm font-semibold py-1.5">Can't reach the server. Retrying…</div>}
         <AlertBanner alert={alert} onDismiss={dismissAlert} />
       </div>
-      <ErrorBoundary>
-      <Routes>
-        <Route index element={<Navigate to="today" replace />} />
-        <Route path="today" element={<TodayScreen />} />
-        <Route path="roster" element={<RosterScreen />} />
-        <Route path="alerts" element={<AlertsScreen />} />
-        <Route path="add" element={<AddTaskScreen />} />
-        <Route path="ask" element={<AskScreen />} />
-        <Route path="insights" element={<InsightsScreen />} />
-        <Route path="circle" element={<CircleScreen />} />
-        <Route path="more" element={<MoreScreen />} />
-      </Routes>
+      <ErrorBoundary key={pathname}>
+        {/* key = route, so every screen replays its entrance animation */}
+        <div key={pathname}>
+          <Routes>
+            <Route index element={<Navigate to="today" replace />} />
+            <Route path="today" element={<TodayScreen />} />
+            <Route path="roster" element={<RosterScreen />} />
+            <Route path="alerts" element={<AlertsScreen />} />
+            <Route path="add" element={<AddTaskScreen />} />
+            <Route path="ask" element={<AskScreen />} />
+            <Route path="insights" element={<InsightsScreen />} />
+            <Route path="circle" element={<CircleScreen />} />
+            <Route path="more" element={<MoreScreen />} />
+          </Routes>
+        </div>
       </ErrorBoundary>
       <BottomNav items={nav} />
     </div>
