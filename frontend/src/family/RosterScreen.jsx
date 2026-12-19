@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import * as api from '../shared/api.js'
 import { useLive } from '../shared/live.js'
-import { Badge, Button, Card, EmptyState, Spinner } from '../shared/ui'
+import { Badge, Button, Card, EmptyState, ErrorState, Spinner } from '../shared/ui'
 import { useFamily } from './FamilyContext.jsx'
 import { addDays, dateStr, fmtDay, fmtTime, nameOf } from './util.js'
 
@@ -22,9 +22,10 @@ export default function RosterScreen() {
 
   const act = (fn) => fn().then(load).catch((e) => setError(e.message))
 
-  if (error && !shifts) return <EmptyState icon="📡" title="Can't load the roster" hint={error} />
+  if (error && !shifts) return <ErrorState title="Can't load the roster" hint={error} onRetry={load} />
   if (!shifts) return <Spinner />
   const shiftOf = (id) => shifts.find((s) => s.id === id)
+  if (shifts.length === 0) return <EmptyState icon="📅" title="No shifts this week" hint="The roster is empty. Ask Rishi to load the seed data." />
   const openFor = (id) => swaps.find((w) => w.shift_id === id)
   const days = [...new Set(shifts.map((s) => s.start.slice(0, 10)))].sort()
 

@@ -112,8 +112,8 @@ export default function AddTaskScreen() {
 
       <div className="grid grid-cols-2 gap-3">
         <input ref={fileRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={scan} />
-        <Button variant="secondary" disabled={busy} onClick={() => fileRef.current.click()}>📷 Scan photo</Button>
-        <Button variant={listening ? 'danger' : 'secondary'} disabled={busy} onClick={toggleVoice}>{listening ? '⏹ Stop' : '🎤 Voice note'}</Button>
+        <Button variant="secondary" className="whitespace-nowrap px-2" disabled={busy} onClick={() => fileRef.current.click()}>📷 Scan photo</Button>
+        <Button variant={listening ? 'danger' : 'secondary'} className="whitespace-nowrap px-2" disabled={busy} onClick={toggleVoice}>{listening ? '⏹ Stop' : '🎤 Voice note'}</Button>
       </div>
 
       <Card className="flex flex-col gap-2">

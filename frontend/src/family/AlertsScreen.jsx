@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import * as api from '../shared/api.js'
 import { useLive } from '../shared/live.js'
-import { Card, EmptyState, Spinner } from '../shared/ui'
+import { Card, EmptyState, ErrorState, Spinner } from '../shared/ui'
 import { useFamily } from './FamilyContext.jsx'
 import { describeEvent, fmtTime, nameOf } from './util.js'
 
@@ -17,7 +17,7 @@ export default function AlertsScreen() {
   useEffect(() => { load(); clearUnseen() }, [load, clearUnseen])
   useLive((m) => { if (m.kind === 'event') setEvents((l) => (l ? [m.event, ...l.filter((x) => x.id !== m.event.id)] : l)) })
 
-  if (error && !events) return <EmptyState icon="📡" title="Can't load alerts" hint={error} />
+  if (error && !events) return <ErrorState title="Can't load alerts" hint={error} onRetry={load} />
   if (!events) return <Spinner />
   return (
     <div className="p-4 flex flex-col gap-3">

@@ -1,5 +1,5 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
-import { AlertBanner, BottomNav } from '../shared/ui'
+import { AlertBanner, BottomNav, ErrorBoundary } from '../shared/ui'
 import { getPerson } from '../shared/person.js'
 import { FamilyProvider, useFamily } from './FamilyContext.jsx'
 import TodayScreen from './TodayScreen.jsx'
@@ -26,6 +26,7 @@ function Shell() {
         {!online && <div className="bg-sand-500 text-white text-center text-sm py-1">Can't reach the server. Retrying…</div>}
         <AlertBanner alert={alert} onDismiss={dismissAlert} />
       </div>
+      <ErrorBoundary>
       <Routes>
         <Route index element={<Navigate to="today" replace />} />
         <Route path="today" element={<TodayScreen />} />
@@ -37,6 +38,7 @@ function Shell() {
         <Route path="circle" element={<CircleScreen />} />
         <Route path="more" element={<MoreScreen />} />
       </Routes>
+      </ErrorBoundary>
       <BottomNav items={nav} />
     </div>
   )

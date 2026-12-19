@@ -20,11 +20,14 @@ export default function HandoverCard() {
   const [busy, setBusy] = useState(false)
   const [thanks, setThanks] = useState(false)
 
-  const load = useCallback(() => { api.handovers('waiting').then(setList).catch(() => {}) }, [])
+  // Both `waiting` and `overdue` still need a tap (overdue = nobody confirmed in time).
+  const load = useCallback(() => {
+    api.handovers().then((l) => setList(l.filter((h) => h.status === 'waiting' || h.status === 'overdue'))).catch(() => {})
+  }, [])
   useEffect(load, [load])
   useLive((m) => { if (m.kind === 'handover') load() })
 
-  const mine = list.find((h) => h.to_id === me)
+  const mine = list.find((h) => h.to_id === me)  // newest first from the server
   const ack = async () => {
     setBusy(true)
     try { await api.ackHandover(mine.id, me); setThanks(true); load(); setTimeout(() => setThanks(false), 4000) } catch { /* shown via no change */ }
@@ -35,8 +38,10 @@ export default function HandoverCard() {
   if (!mine) return null
   const s = mine.summary
   return (
-    <Card className="border-2 border-brand-600">
-      <div className="text-sm font-semibold text-brand-700">📋 Handover from {nameOf(mine.from_id)}</div>
+    <Card className={`border-2 ${mine.status === 'overdue' ? 'border-danger' : 'border-brand-600'}`}>
+      <div className={`text-sm font-semibold ${mine.status === 'overdue' ? 'text-danger' : 'text-brand-700'}`}>
+        📋 Handover from {nameOf(mine.from_id)}{mine.status === 'overdue' && ' · overdue, please confirm'}
+      </div>
       <p className="mt-1">{s.text}</p>
       <Section icon="✅" title="Done" items={s.done} />
       <Section icon="❌" title="Missed" items={s.missed} />

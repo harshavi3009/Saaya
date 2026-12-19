@@ -21,7 +21,7 @@ function Block({ title, state, retry, children }) {
     <section>
       <h2 className="font-semibold mb-2">{title}</h2>
       {state.loading ? <Spinner label="Thinking…" /> : state.error ? (
-        <Card className="border-danger text-sm">Couldn't load this. <button className="underline" onClick={retry}>Try again</button></Card>
+        <Card className="border-danger text-sm">The AI isn't available right now. Everything else still works. <button className="underline font-medium" onClick={retry}>Try again</button></Card>
       ) : children(state.data)}
     </section>
   )
