@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import * as api from '../shared/api.js'
 import { USE_MOCK } from '../shared/api.js'
 import { Avatar, Card } from '../shared/ui'
+import { currentGroup } from '../shared/person.js'
 import { useFamily } from './FamilyContext.jsx'
 import { nameOf } from './util.js'
 
@@ -46,6 +47,13 @@ export default function MoreScreen() {
         <Link to="/family/circle" className="contents"><Card tone="sun" i={1} onClick={() => {}} className="min-h-40 flex flex-col justify-between">
           <span className="text-5xl">👪</span><div><div className="text-2xl font-black">Care circle</div><div className="text-sm font-bold text-ink-soft">People, roles, doctor link</div></div></Card></Link>
       </div>
+      {role === 'admin' && (
+        <Link to="/family/invite" className="contents"><Card tone="mint" i={2} onClick={() => {}} className="flex items-center gap-4">
+          <span className="text-4xl">✉️</span>
+          <div className="flex-1"><div className="text-2xl font-black">Invite family</div><div className="text-sm font-bold text-ink-soft">Invite code {currentGroup()?.group?.code}</div></div>
+          <span className="press bg-ink text-white font-extrabold rounded-full px-5 min-h-11 flex items-center">Show</span>
+        </Card></Link>
+      )}
       <Card tone="sky" i={2} className="flex items-center gap-4">
         <Avatar id={me} size={60} ring className="!bg-white/70" />
         <div className="flex-1"><div className="text-sm font-extrabold text-ink-soft">YOU ARE</div><div className="text-2xl font-black">{nameOf(me)}</div></div>

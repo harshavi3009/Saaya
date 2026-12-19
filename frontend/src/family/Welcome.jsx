@@ -42,7 +42,7 @@ export default function Welcome() {
       if (mode === 'create') {
         const r = await api.createGroup(group.trim() || `${name.trim()}'s family`, name.trim(), demo)
         remember(r, name.trim())
-        navigate(homeFor(r.person.role), { replace: true })
+        navigate('/family/invite', { replace: true })   // show the invite code straight away
       } else {
         const r = await api.joinGroup(code.trim(), name.trim())
         remember(r, name.trim())

@@ -13,6 +13,7 @@ import MoreScreen from './MoreScreen.jsx'
 import AskScreen from './AskScreen.jsx'
 import InsightsScreen from './InsightsScreen.jsx'
 import CircleScreen from './CircleScreen.jsx'
+import InviteScreen from './InviteScreen.jsx'
 
 function Shell() {
   const { alert, dismissAlert, unseen, online, role } = useFamily()
@@ -43,6 +44,7 @@ function Shell() {
             <Route path="ask" element={<AskScreen />} />
             <Route path="insights" element={<InsightsScreen />} />
             <Route path="circle" element={<CircleScreen />} />
+            <Route path="invite" element={<InviteScreen />} />
             <Route path="more" element={<MoreScreen />} />
           </Routes>
         </div>
