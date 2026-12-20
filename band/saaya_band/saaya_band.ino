@@ -2,6 +2,8 @@
 // Stage 1: Y1 wiring check, Y2 tap patterns, Y3 Wi-Fi + heartbeat.
 // Stage 2: Y4 drop/obstacle detection, Y5 fetch patterns from the server.
 // Stage 4: Y8 CSV logging ('l'), Y9 status line every minute (uptime, free memory, Wi-Fi).
+// "Medicine buzz only" (switch in the app, sent with every GET /next): while it is on, drop/obstacle
+// are still detected and sent to the server, but the band does not tap for them.
 // One warning per hazard: quiet until the distance is back to normal.
 // Quiet servo: the servo only gets power-on pulses while it taps, then it is switched off (detached),
 // so power dips (Wi-Fi retries on a power bank) can't make it twitch. Hazards must be seen in several
@@ -95,6 +97,9 @@ const Pattern* findPattern(const char* name) {
 
 // Y8: 'l' switches the Serial output to CSV lines only (one per reading); other messages are hidden
 volatile bool csvMode = false;
+
+// Set by the server (GET /next) when the family turns on "medicine buzz only": no taps for drop/obstacle
+volatile bool medicineOnly = false;
 
 // ---------------- Queues between the two cores ----------------
 QueueHandle_t eventQueue;    // core 1 -> core 0: events to POST
@@ -268,12 +273,12 @@ const char* checkHazards(float m) {
   lastWarnAt = now;
   warnedOnce = true;
   if (drop) {
-    startPattern("stop");                       // tap first, tell the server after
+    if (!medicineOnly) startPattern("stop");    // tap first, tell the server after
     if (!csvMode) Serial.printf("[warn] DROP  %.1f cm (baseline %.1f)\n", m, baselineCm);
     sendEvent("band.drop", m, baselineCm);
     return "drop";
   }
-  startPattern("obstacle");
+  if (!medicineOnly) startPattern("obstacle");
   if (!csvMode) Serial.printf("[warn] OBSTACLE  %.1f cm\n", m);
   sendEvent("band.obstacle", m, -1);
   return "obstacle";
@@ -383,6 +388,12 @@ void pollServer() {
       lastErrPrint = millis();
     }
     return;
+  }
+
+  bool medOnly = body.indexOf("\"medicine_only\":true") >= 0;
+  if (medOnly != medicineOnly) {
+    medicineOnly = medOnly;
+    if (!csvMode) Serial.printf("[server] medicine buzz only: %s\n", medOnly ? "ON (no taps for drop/obstacle)" : "off");
   }
 
   const char* key = "\"pattern\":\"";
