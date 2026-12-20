@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from sqlmodel import Session, select
 
-from ..auth import me, my_role
+from ..auth import ELDER_ID, me, my_role
 from ..db import get_session
 from ..models import ElderProfile, Event, Person, Task, to_dict
 from ..services.live import broadcast, log_event
@@ -76,8 +76,8 @@ class TaskPatch(BaseModel):
 def list_tasks(request: Request, date: Optional[str] = None, session: Session = Depends(get_session)):
     day = date or date_cls.today().isoformat()
     q = select(Task).where(Task.due_at.startswith(day))
-    if my_role(request) == "caretaker":   # caretakers only see tasks assigned to them
-        q = q.where(Task.assignee_id == me(request))
+    if my_role(request) == "caretaker":   # caretakers see Ma's day + their own tasks (not other people's)
+        q = q.where(Task.assignee_id.in_([ELDER_ID, me(request)]))
     rows = session.exec(q.order_by(Task.due_at)).all()
     return [to_dict(t) for t in rows]
 

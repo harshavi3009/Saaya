@@ -133,6 +133,20 @@ export async function handle(method, path, body, query = {}) {
     return delay({ ok: true })
   }
 
+  if (path === '/api/shifts' && method === 'POST') {
+    const made = []
+    for (let d = 0; d < (body.days || 1); d++) {
+      const shift = (t) => { const x = new Date(t); x.setDate(x.getDate() + d); return `${dateStr(x)}T${pad(x.getHours())}:${pad(x.getMinutes())}:00` }
+      made.push({ id: 1000 + shifts.length, person_id: body.person_id, start: shift(body.start), end: shift(body.end), label: body.label || '' })
+      shifts.push(made[made.length - 1])
+    }
+    logEvent('shift.added', 'app', null, null, { person_id: body.person_id })
+    return delay(made)
+  }
+  if ((m = path.match(/^\/api\/shifts\/(\d+)$/)) && method === 'DELETE') {
+    shifts = shifts.filter((x) => x.id !== Number(m[1])); logEvent('shift.removed', 'app', null, null, {})
+    return delay({ ok: true })
+  }
   if (path === '/api/shifts') return delay(shifts)
   if (path === '/api/on-duty') {
     const n = nowIso(); const s = shifts.find((x) => x.start <= n && n < x.end) || shifts[0]
