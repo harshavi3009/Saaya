@@ -12,19 +12,28 @@ from pydantic import BaseModel, ValidationError
 _cache: Dict[str, Dict[str, str]] = {}
 
 
+def _k(key: str) -> str:
+    """Cache keys are per care group (ids like shift 3 exist in every group)."""
+    try:
+        from ..db import current_group
+        return f"{current_group.get()}|{key}"
+    except Exception:
+        return key
+
+
 def cache_get(feature: str) -> Optional[Dict[str, str]]:
     """Get cached answer for a feature."""
-    return _cache.get(feature)
+    return _cache.get(_k(feature))
 
 
 def cache_set(feature: str, text: str, provider: str) -> None:
     """Store a successful answer in the cache."""
-    _cache[feature] = {"text": text, "provider": provider}
+    _cache[_k(feature)] = {"text": text, "provider": provider}
 
 
 def cache_get_or_none(feature: str) -> Optional[str]:
     """Get just the cached text, or None."""
-    entry = _cache.get(feature)
+    entry = _cache.get(_k(feature))
     return entry["text"] if entry else None
 
 
@@ -207,12 +216,12 @@ _good: Dict[str, dict] = {}
 
 def remember(key: str, result: dict) -> None:
     """Save a good AI answer. Only call this for answers that came from a real provider."""
-    _good[key] = copy.deepcopy(result)
+    _good[_k(key)] = copy.deepcopy(result)
 
 
 def recall(key: str) -> Optional[dict]:
     """The last good answer for this key, marked provider='cache', or None."""
-    hit = _good.get(key)
+    hit = _good.get(_k(key))
     if hit is None:
         return None
     return copy.deepcopy(hit) | {"provider": "cache"}

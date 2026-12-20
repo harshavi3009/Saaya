@@ -14,9 +14,10 @@ def current_shift(session: Session, now: Optional[datetime] = None) -> Optional[
 
 
 def people_by_role(session: Session) -> dict:
-    out: dict = {"lead": [], "caregiver": [], "helper": [], "elder": []}
+    out: dict = {"admin": [], "member": [], "caretaker": [], "elder": []}
     for p in session.exec(select(Person)).all():
-        out.setdefault(p.role, []).append(p.id)
+        if p.role != "removed":   # people who left the group
+            out.setdefault(p.role, []).append(p.id)
     return out
 
 
@@ -25,9 +26,9 @@ def on_duty_id(session: Session) -> Optional[str]:
     if shift:
         return shift.person_id
     roles = people_by_role(session)
-    return (roles["lead"] or roles["caregiver"] or [None])[0]
+    return (roles["admin"] or roles["member"] or [None])[0]
 
 
 def everyone_but_elder(session: Session) -> list:
     r = people_by_role(session)
-    return r["lead"] + r["caregiver"] + r["helper"]
+    return r["admin"] + r["member"] + r["caretaker"]

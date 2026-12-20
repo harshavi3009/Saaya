@@ -5,7 +5,7 @@ from datetime import datetime
 
 from sqlmodel import Session, select
 
-from ..db import engine, esc_step_seconds, loop_seconds
+from ..db import all_group_ids, current_group, engine, esc_step_seconds, loop_seconds, use_group
 from ..models import Handover, Shift, Task, to_dict
 from . import band, handover as handover_svc, roster, tasks as tasks_svc
 from .alerts import send_alert
@@ -20,7 +20,7 @@ def _do_step(session: Session, task: Task, step: int) -> None:
     title = task.title
     if step <= 1:
         log_event("task.reminded", "system", task_id=task.id, data={"step": step})
-        band.queue_pattern("remind")
+        band.queue_pattern("remind", medicine=task.kind == "medicine")
         send_alert(step, f"Time for {title}", f"{title} is due ({_hhmm(task)}).", [task.assignee_id or "ma"], task.id)
         return
     duty = roster.on_duty_id(session)
@@ -29,7 +29,7 @@ def _do_step(session: Session, task: Task, step: int) -> None:
         to = [duty] if duty else roster.everyone_but_elder(session)[:1]
         body = f"Ma hasn't done {title} ({_hhmm(task)}). Please check on her."
     elif step == 3:
-        order = [p for p in roles["lead"] + roles["caregiver"] if p != duty]
+        order = [p for p in roles["admin"] + roles["member"] if p != duty]
         to = order[:1] or ([duty] if duty else [])
         body = f"Ma still hasn't done {title} ({_hhmm(task)}) and the person on duty hasn't responded."
     else:
@@ -89,19 +89,25 @@ def tick_handovers(session: Session) -> None:
         age = (now - datetime.fromisoformat(h.created_at)).total_seconds() / step_s
         if age >= 4:
             handover_svc.mark_overdue(session, h)
-        elif age >= 2 and h.id not in handover_svc.reminded:
+        elif age >= 2 and (current_group.get(), h.id) not in handover_svc.reminded:
             handover_svc.remind(h)
 
 
 async def run_loop() -> None:
     while True:
         try:
-            with Session(engine) as session:
-                tasks_svc.create_repeats(session)
-                tick_tasks(session)
-                tick_handovers(session)
-        except asyncio.CancelledError:
-            raise
+            groups = all_group_ids()
         except Exception:
             traceback.print_exc()
+            groups = []
+        for gid in groups:   # every care group, each with its own database
+            try:
+                with use_group(gid), Session(engine) as session:
+                    tasks_svc.create_repeats(session)
+                    tick_tasks(session)
+                    tick_handovers(session)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                traceback.print_exc()
         await asyncio.sleep(loop_seconds())

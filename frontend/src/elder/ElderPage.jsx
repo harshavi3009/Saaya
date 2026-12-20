@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react'
+import { Link } from 'react-router-dom'
+import GroupGate from '../shared/GroupGate.jsx'
 import { elderNow, elderToday, markDone, sos } from '../shared/api.js'
 import { useLive } from '../shared/live.js'
 import { Ambient, Wordmark } from '../shared/ui'
@@ -70,7 +72,12 @@ function chime() {
   } catch { /* no audio: read-aloud still works */ }
 }
 
+// Elder Mode: only on a phone the group admin accepted as "elder" (it stays signed in).
 export default function ElderPage() {
+  return <GroupGate need="elder"><ElderScreen /></GroupGate>
+}
+
+function ElderScreen() {
   useNight()
   const [lang, setLang] = useState('en')
   const [nowTask, setNowTask] = useState(null)
@@ -223,7 +230,12 @@ export default function ElderPage() {
             <h1 className="text-lg font-bold text-muted mt-1">{t.title}</h1>
           </div>
           <div className="flex flex-col items-end gap-2">
-            <LanguageToggle lang={lang} onChange={setLang} />
+            <div className="flex items-center gap-2">
+              <LanguageToggle lang={lang} onChange={setLang} />
+              <Link to="/profile" aria-label="Profile" className="press w-12 h-12 rounded-full bg-surface border border-line text-fg flex items-center justify-center">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7" /></svg>
+              </Link>
+            </div>
             <ConnectionStatus connected={online} reconnecting={false} lang={lang} />
           </div>
         </header>

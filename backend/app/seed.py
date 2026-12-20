@@ -21,10 +21,10 @@ from typing import Any, Dict
 PEOPLE = [
     # (id, name, role, phone) - phones are fake demo numbers
     ("ma", "Ma (Sunita Sharma, 72)", "elder", "+91-98765-43210"),
-    ("rohan", "Rohan (son, lives with Ma)", "lead", "+91-98765-43211"),
-    ("priya", "Priya (daughter, 15 min away)", "caregiver", "+91-98765-43212"),
-    ("amit", "Amit (son, in Pune)", "caregiver", "+91-98765-43213"),
-    ("meena", "Meena (house help)", "helper", "+91-98765-43214"),
+    ("rohan", "Rohan (son, lives with Ma)", "member", "+91-98765-43211"),
+    ("priya", "Priya (daughter, 15 min away)", "member", "+91-98765-43212"),
+    ("amit", "Amit (son, in Pune)", "member", "+91-98765-43213"),
+    ("meena", "Meena (house help)", "caretaker", "+91-98765-43214"),
 ]
 
 # Ma's daily tasks: (title, kind, hour, minute, notes)

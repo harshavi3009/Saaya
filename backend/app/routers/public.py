@@ -1,14 +1,18 @@
-"""Public endpoints (Tanishka): emergency QR, doctor links."""
+"""Public endpoints (Tanishka): emergency QR, doctor links.
+Doctor links are saved in the DoctorLink table (only a hash of the token), so they survive a restart.
+Views of the emergency card and doctor links go to the security log (app/auth.py audit)."""
+import hashlib
 from datetime import datetime, timedelta
 from typing import Optional
 from secrets import token_urlsafe
 
-from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, Field
 from sqlmodel import Session, select
 
-from ..db import get_session
-from ..models import ElderProfile, Person, Task, Event, to_dict
+from ..auth import audit
+from ..db import current_group, get_registry, get_session
+from ..models import DoctorLink, ElderProfile, Person, Task, Event, to_dict
 
 router = APIRouter(prefix="/api")
 
@@ -18,14 +22,19 @@ DOCTOR_DAYS = 7  # the doctor summary covers the last 7 days
 
 class DoctorLinkCreate(BaseModel):
     created_by: str
-    hours: int = 24
+    hours: int = Field(24, ge=1, le=72)   # a link lives at most 3 days
 
 
-@router.get("/emergency/{elder_id}")
-def emergency_info(elder_id: str, session: Session = Depends(get_session)):
-    """Emergency info for first responders. Only allowed fields per CONTRACT."""
-    if elder_id != ELDER_ID:
-        raise HTTPException(404, "Elder not found")
+def _token_hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+@router.get("/emergency/{group_id}")
+def emergency_info(group_id: str, request: Request, session: Session = Depends(get_session)):
+    """Emergency info for first responders (the QR card). The path is the care group id; the middleware has
+    already switched to that group's database. Only allowed fields per CONTRACT."""
+    elder_id = ELDER_ID
+    audit("emergency.viewed", None, "emergency card", request)
 
     # Get elder profile
     prof = session.get(ElderProfile, elder_id)
@@ -49,7 +58,7 @@ def emergency_info(elder_id: str, session: Session = Depends(get_session)):
     contacts = prof.contacts if prof.contacts else []
 
     return {
-        "name": person.name if person else "Ma (Sunita Sharma, 72)",
+        "name": person.name if person else "Ma",
         "age": prof.age,
         "blood_group": prof.blood_group,
         "allergies": prof.allergies,
@@ -70,7 +79,8 @@ def _medicine_times(tasks) -> list:
 
 
 @router.post("/doctor-links")
-def create_doctor_link(body: DoctorLinkCreate, session: Session = Depends(get_session)):
+def create_doctor_link(body: DoctorLinkCreate, request: Request, session: Session = Depends(get_session),
+                       registry: Session = Depends(get_registry)):
     """Create a time-limited doctor access link."""
     # Validate creator exists
     creator = session.get(Person, body.created_by)
@@ -80,14 +90,11 @@ def create_doctor_link(body: DoctorLinkCreate, session: Session = Depends(get_se
     token = token_urlsafe(16)
     expires_at = datetime.now() + timedelta(hours=body.hours)
 
-    # Store token in a simple in-memory dict (for demo)
-    # In production, use a proper table
-    DOCTOR_TOKENS[token] = {
-        "elder_id": ELDER_ID,
-        "created_by": body.created_by,
-        "created_at": datetime.now().isoformat(),
-        "expires_at": expires_at.isoformat(),
-    }
+    registry.add(DoctorLink(token_hash=_token_hash(token), group_id=current_group.get(), elder_id=ELDER_ID,
+                            created_by=body.created_by, created_at=datetime.now().replace(microsecond=0).isoformat(),
+                            expires_at=expires_at.isoformat()))
+    registry.commit()
+    audit("doctor_link.created", body.created_by, f"valid {body.hours} h", request)
 
     base_url = "http://localhost:5173"  # Will be overridden by frontend
     return {
@@ -98,17 +105,20 @@ def create_doctor_link(body: DoctorLinkCreate, session: Session = Depends(get_se
 
 
 @router.get("/doctor/{token}")
-def doctor_summary(token: str, session: Session = Depends(get_session)):
-    """Get doctor summary for a valid token."""
-    token_data = DOCTOR_TOKENS.get(token)
-    if not token_data:
+def doctor_summary(token: str, request: Request, session: Session = Depends(get_session),
+                   registry: Session = Depends(get_registry)):
+    """Get doctor summary for a valid token (the middleware already switched to the link's group)."""
+    link = registry.get(DoctorLink, _token_hash(token))
+    if not link:
         raise HTTPException(404, "Invalid or expired token")
 
-    if datetime.fromisoformat(token_data["expires_at"]) < datetime.now():
-        del DOCTOR_TOKENS[token]
+    if datetime.fromisoformat(link.expires_at) < datetime.now():
+        registry.delete(link)
+        registry.commit()
         raise HTTPException(410, "Token expired")
+    audit("doctor_link.viewed", None, f"link made by {link.created_by}", request)
 
-    elder_id = token_data["elder_id"]
+    elder_id = link.elder_id
     elder = session.get(Person, elder_id)
     prof = session.get(ElderProfile, elder_id)
 
@@ -177,9 +187,5 @@ def doctor_summary(token: str, session: Session = Depends(get_session)):
         },
         "medicines": medicines,
         "family_questions": family_questions,
-        "expires_at": token_data["expires_at"],
+        "expires_at": link.expires_at,
     }
-
-
-# In-memory token store (for demo; use DB in production)
-DOCTOR_TOKENS = {}

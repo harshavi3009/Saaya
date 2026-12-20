@@ -168,6 +168,7 @@ export default function TodayScreen() {
   useEffect(() => { setTasks(null); load() }, [load])
   useLive((m) => {
     if (m.kind === 'task' && m.task.due_at.startsWith(day)) setTasks((l) => (l ? upsert(l, m.task) : l))
+    if (m.kind === 'handover') api.onDuty().then(setDuty).catch(() => {}) // someone took over: update "On duty"
   })
 
   const markDone = async (t) => {

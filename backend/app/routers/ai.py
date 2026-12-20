@@ -8,7 +8,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlmodel import Session
 
 from ..ai.ask import ask as ask_log
@@ -26,12 +26,12 @@ class HandoverRequest(BaseModel):
 
 
 class AskRequest(BaseModel):
-    question: str
+    question: str = Field(min_length=1, max_length=500)   # short questions only (also limits prompt injection)
     asked_by: str
 
 
 class VoiceTaskRequest(BaseModel):
-    text: str
+    text: str = Field(min_length=1, max_length=1000)
     by: str
 
 

@@ -105,7 +105,7 @@ def gaps(session: Session, days: int = 7) -> Dict[str, Any]:
         try:
             from ..services.roster import people_by_role
             roles = people_by_role(session)
-            family = roles.get("lead", []) + roles.get("caregiver", [])   # never the elder or the paid helper
+            family = roles.get("admin", []) + roles.get("member", [])   # never the elder or the paid caretaker
         except Exception:
             family = [p for p in people if p != "ma"]
 
@@ -285,8 +285,8 @@ def workload(session: Session, days: int = 7) -> Dict[str, Any]:
         except Exception:
             roles = {}
         role_of = {pid: role for role, ids in roles.items() for pid in ids}
-        family_ids = {pid for pid, role in role_of.items() if role in ("lead", "caregiver")} \
-            or {r["id"] for r in rows}                       # never ask the paid helper to do more
+        family_ids = {pid for pid, role in role_of.items() if role in ("admin", "member")} \
+            or {r["id"] for r in rows}                       # never ask the paid caretaker to do more
         top = rows[0]
         low = min((r for r in rows if r["id"] in family_ids), key=lambda r: r["done"], default=rows[-1])
         facts = "\n".join(f"{r['name']} ({role_of.get(r['id'], 'family')}): {r['done']} tasks ({r['share']:.0%})"

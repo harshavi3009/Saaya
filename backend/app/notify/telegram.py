@@ -44,6 +44,11 @@ def send(person_id: str, text: str) -> bool:
         if not token:
             logger.warning("TELEGRAM_BOT_TOKEN not set; skipping Telegram")
             return False
+        # TELEGRAM_CHAT_IDS uses person ids, and every care group has its own people ("priya" can exist in
+        # two groups), so Telegram only ever serves the main group (MAIN_GROUP in .env, else the oldest group).
+        from ..db import current_group, main_group_id
+        if current_group.get() != main_group_id():
+            return False
         chat_id = chats.get(person_id)
         if not chat_id:
             logger.warning("No Telegram chat id for %s (add it to TELEGRAM_CHAT_IDS)", person_id)

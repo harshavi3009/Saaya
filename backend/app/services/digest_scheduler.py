@@ -10,7 +10,7 @@ from typing import List
 
 from sqlmodel import Session, select
 
-from ..db import engine
+from ..db import engine, main_group_id, use_group
 from ..models import Person, Task, Event
 from ..notify import send_digest
 
@@ -59,11 +59,20 @@ def _build_digest(session) -> str:
 
 async def send_nightly_digest():
     """Send nightly digest to all caregivers and lead."""
+    gid = main_group_id()   # Telegram belongs to the main group only
+    if not gid:
+        return
+    with use_group(gid):
+        await _send_digest_for_group()
+
+
+async def _send_digest_for_group():
     try:
         digest_text = await generate_nightly_digest()
 
-        # Send to lead and caregivers
-        recipients = ["rohan", "priya", "amit"]  # lead + caregivers
+        # Send to the family (admin + members), never the elder or the caretaker
+        with Session(engine) as session:
+            recipients = [p.id for p in session.exec(select(Person)).all() if p.role in ("admin", "member")]
 
         for person_id in recipients:
             try:

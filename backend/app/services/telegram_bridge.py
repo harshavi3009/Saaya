@@ -10,7 +10,7 @@ from typing import Optional
 import httpx
 from sqlmodel import Session, select
 
-from ..db import engine
+from ..db import engine, main_group_id, use_group
 from ..models import Event, Task
 from . import tasks as tasks_svc
 
@@ -91,7 +91,11 @@ async def poll_once(client: httpx.AsyncClient) -> None:
     for update in resp.json().get("result", []):
         _last_update_id = max(_last_update_id, update["update_id"])  # advance first: never reprocess
         try:
-            await process_update(update)
+            gid = main_group_id()      # Telegram belongs to the main group only
+            if not gid:
+                continue
+            with use_group(gid):
+                await process_update(update)
         except Exception:
             logger.exception("Telegram update failed")
 

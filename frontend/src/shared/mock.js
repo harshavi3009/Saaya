@@ -12,10 +12,10 @@ const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + 
 
 const people = [
   { id: 'ma', name: 'Ma', role: 'elder', phone: '' },
-  { id: 'rohan', name: 'Rohan', role: 'lead', phone: '' },
-  { id: 'priya', name: 'Priya', role: 'caregiver', phone: '' },
-  { id: 'amit', name: 'Amit', role: 'caregiver', phone: '' },
-  { id: 'meena', name: 'Meena', role: 'helper', phone: '' },
+  { id: 'rohan', name: 'Rohan', role: 'admin', phone: '' },
+  { id: 'priya', name: 'Priya', role: 'member', phone: '' },
+  { id: 'amit', name: 'Amit', role: 'member', phone: '' },
+  { id: 'meena', name: 'Meena', role: 'caretaker', phone: '' },
 ]
 
 const T = (id, title, kind, h, m, extra = {}) => ({
@@ -62,6 +62,7 @@ let events = [
   { id: 6, at: iso(today, 12, 15), type: 'band.obstacle', source: 'band', actor_id: null, task_id: null, data: { distance_cm: 38 } },
 ]
 let nextEventId = 100
+let bandMedicineOnly = false
 
 // ---- tiny live-update bus so useLive works in mock mode ----
 const listeners = new Set()
@@ -82,6 +83,21 @@ const find = (list, id) => list.find((x) => x.id === Number(id))
 export async function handle(method, path, body, query = {}) {
   let m
   if (path === '/api/health') return delay({ ok: true })
+  // care groups: in mock mode joining is accepted straight away (as a member)
+  if (path === '/api/groups' && method === 'POST')
+    return delay({ token: 'mock-admin', status: 'active', group: { id: 'mockgroup1', name: body.group_name, code: 'DEM-O12', band_key: 'mock-band-key' },
+      person: { id: 'rohan', name: body.your_name, role: 'admin' } })
+  if (path === '/api/groups/join')
+    return delay({ token: 'mock-member', status: 'active', group: { id: 'mockgroup1', name: 'Sharma family' },
+      person: { id: 'priya', name: body.name, role: 'member' } })
+  if (path === '/api/auth/me') {
+    const g = JSON.parse(localStorage.getItem('saaya_groups') || '[]').find((x) => x.id === localStorage.getItem('saaya_current'))
+    return delay({ status: 'active', name: g?.myName, group: { id: g?.id, name: g?.name, code: g?.person?.role === 'admin' ? 'DEM-O12' : undefined, band_key: 'mock-band-key' }, person: g?.person })
+  }
+  if (path === '/api/auth/logout') return delay({ ok: true })
+  if (path === '/api/groups/requests') return delay([])
+  if (path === '/api/groups/members') return delay(people.map((p) => ({ ...p, devices: 1, last_seen: null })))
+  if (path === '/api/auth/audit') return delay([{ id: 1, at: `${dateStr(new Date())}T09:00:00`, action: 'auth.login', actor_id: 'rohan', ip: '10.42.0.5', detail: '' }])
   if (path === '/api/circle') return delay({ id: 'sharma', name: 'Sharma family', elder_id: 'ma', people })
   if (path === '/api/elder/profile')
     return delay({ elder_id: 'ma', age: 72, blood_group: 'B+', allergies: ['Penicillin'], conditions_note: 'Hypertension, thyroid',
@@ -117,6 +133,20 @@ export async function handle(method, path, body, query = {}) {
     return delay({ ok: true })
   }
 
+  if (path === '/api/shifts' && method === 'POST') {
+    const made = []
+    for (let d = 0; d < (body.days || 1); d++) {
+      const shift = (t) => { const x = new Date(t); x.setDate(x.getDate() + d); return `${dateStr(x)}T${pad(x.getHours())}:${pad(x.getMinutes())}:00` }
+      made.push({ id: 1000 + shifts.length, person_id: body.person_id, start: shift(body.start), end: shift(body.end), label: body.label || '' })
+      shifts.push(made[made.length - 1])
+    }
+    logEvent('shift.added', 'app', null, null, { person_id: body.person_id })
+    return delay(made)
+  }
+  if ((m = path.match(/^\/api\/shifts\/(\d+)$/)) && method === 'DELETE') {
+    shifts = shifts.filter((x) => x.id !== Number(m[1])); logEvent('shift.removed', 'app', null, null, {})
+    return delay({ ok: true })
+  }
   if (path === '/api/shifts') return delay(shifts)
   if (path === '/api/on-duty') {
     const n = nowIso(); const s = shifts.find((x) => x.start <= n && n < x.end) || shifts[0]
@@ -182,6 +212,10 @@ export async function handle(method, path, body, query = {}) {
     return delay({ token: 'demo-token', url: `${location.origin}/doctor/demo-token`, expires_at: iso(addDays(today, 1), 12) })
 
   if (path === '/api/demo/reset') return delay({ ok: true })
+  if (path === '/api/demo/band-mode') {
+    if (method === 'POST') { bandMedicineOnly = !!body?.medicine_only; emit({ kind: 'band_mode', medicine_only: bandMedicineOnly }) }
+    return delay({ medicine_only: bandMedicineOnly })
+  }
   if ((m = path.match(/^\/api\/demo\/due-now\/(\d+)$/))) {
     const t = find(tasks, m[1]); t.status = 'reminding'; t.due_at = nowIso(); emit({ kind: 'task', task: t })
     setTimeout(() => emit({ kind: 'alert', level: 2, title: `${t.title} not done`, body: 'Ma has not responded', task_id: t.id, to: ['rohan'] }), 3000)

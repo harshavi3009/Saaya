@@ -5,6 +5,7 @@ Provides:
 - vision(image_bytes, prompt) -> (text, provider)  # uses vision-capable fallbacks
 """
 import os
+import time
 import httpx
 from typing import List, Dict, Tuple
 from dotenv import load_dotenv
@@ -110,6 +111,33 @@ def _post_vision(base_url: str, key: str, model: str, image_bytes: bytes, prompt
         return data["choices"][0]["message"]["content"] or ""
 
 
+# A model name in .env may be a comma list ("gemini-3.5-flash-lite,gemini-flash-lite-latest"): the next one is
+# tried when one fails. Free keys have a per-minute limit PER MODEL, so a model that answered 429 (too many
+# requests) is skipped for a minute instead of being asked again straight away.
+_cooldown: Dict[str, float] = {}
+COOLDOWN_SECONDS = 60
+
+
+def _models(p: dict) -> List[str]:
+    names = [m.strip() for m in (p["model"] or "").split(",") if m.strip()]
+    now = time.time()
+    ready = [m for m in names if _cooldown.get(m, 0) <= now]
+    return ready or names[:1]          # all cooling down: still try the first one
+
+
+def _try_models(p: dict, call) -> str:
+    last = None
+    for m in _models(p):
+        try:
+            return call(m)
+        except Exception as e:
+            last = e
+            if "429" in str(e):
+                _cooldown[m] = time.time() + COOLDOWN_SECONDS
+            print(f"[ai] {p['name']} {m} failed: {e}")
+    raise last or RuntimeError("no model configured")
+
+
 def chat(messages: List[Dict], json_mode: bool = True) -> Tuple[str, str]:
     """
     Try providers in order: DeepSeek -> Gemini -> NVIDIA.
@@ -121,7 +149,7 @@ def chat(messages: List[Dict], json_mode: bool = True) -> Tuple[str, str]:
         if not p["key"] or not p["model"]:
             continue
         try:
-            text = _post_chat(p["base_url"], p["key"], p["model"], messages, json_mode)
+            text = _try_models(p, lambda m: _post_chat(p["base_url"], p["key"], m, messages, json_mode))
             return text, p["name"]
         except Exception as e:
             print(f"[ai] {p['name']} failed: {e}")
@@ -141,7 +169,7 @@ def vision(image_bytes: bytes, prompt: str, mime: str = "image/jpeg") -> Tuple[s
         if not p["key"] or not p["model"]:
             continue
         try:
-            text = _post_vision(p["base_url"], p["key"], p["model"], image_bytes, prompt, mime)
+            text = _try_models(p, lambda m: _post_vision(p["base_url"], p["key"], m, image_bytes, prompt, mime))
             return text, p["name"]
         except Exception as e:
             print(f"[ai] {p['name']} vision failed: {e}")

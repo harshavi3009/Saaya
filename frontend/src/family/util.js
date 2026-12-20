@@ -18,7 +18,8 @@ export const KIND_ICON = { medicine: 'pill', meal: 'bowl', walk: 'steps', check:
 export const KINDS = Object.keys(KIND_ICON)
 
 // Helpers only see tasks assigned to them (contract).
-export const visibleTasks = (tasks, me, role) => (role === 'helper' ? tasks.filter((t) => t.assignee_id === me) : tasks)
+// Caretakers see Ma's day and their own tasks (not other family members' personal tasks)
+export const visibleTasks = (tasks, me, role) => (role === 'caretaker' ? tasks.filter((t) => t.assignee_id === me || t.assignee_id === 'ma') : tasks)
 
 // Replace-or-insert a task in a list (for live "task" messages).
 export const upsert = (list, task) =>

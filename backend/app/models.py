@@ -8,7 +8,7 @@ from sqlmodel import Field, SQLModel
 class Person(SQLModel, table=True):
     id: str = Field(primary_key=True)
     name: str
-    role: str  # elder | lead | caregiver | helper
+    role: str  # admin | member | caretaker | elder  (the elder's id is always "ma"; "removed" = left the group)
     phone: Optional[str] = None
 
 
@@ -72,6 +72,49 @@ class Event(SQLModel, table=True):
     actor_id: Optional[str] = None
     task_id: Optional[int] = None
     data: dict = Field(default_factory=dict, sa_column=Column(JSON))
+
+
+# ---------------------------------------------------------------- registry tables (backend/saaya.db)
+class CareGroup(SQLModel, table=True):
+    """One family / care circle. Its data lives in backend/groups/<id>.db."""
+    id: str = Field(primary_key=True)          # random, lowercase letters + digits
+    name: str
+    code: str = Field(index=True, unique=True)  # invite code, e.g. "K7P4QX" (shown as K7P-4QX)
+    band_key: str                               # the band sends this as X-Band-Key
+    created_at: str
+
+
+class Device(SQLModel, table=True):
+    """A phone or browser enrolled in a group. Only a hash of its token is stored.
+    status: pending (asked to join, waiting for the admin) | active | rejected."""
+    id: Optional[int] = Field(default=None, primary_key=True)
+    token_hash: str = Field(index=True, unique=True)
+    group_id: str = Field(index=True)
+    name: str                                   # the name typed when joining
+    status: str = "pending"
+    person_id: Optional[str] = None             # set when the admin approves
+    created_at: str
+    last_seen: Optional[str] = None
+
+
+class DoctorLink(SQLModel, table=True):
+    """A time-limited doctor link (registry, because the doctor page has no sign-in). Only a hash of the token."""
+    token_hash: str = Field(primary_key=True)
+    group_id: str
+    elder_id: str
+    created_by: str
+    created_at: str
+    expires_at: str
+
+
+class AuditLog(SQLModel, table=True):
+    """Security log of one group (joins, approvals, emergency card / doctor link views...). Kept on demo reset."""
+    id: Optional[int] = Field(default=None, primary_key=True)
+    at: str
+    action: str            # group.created | join.requested | join.approved | join.rejected | role.changed | ...
+    actor_id: Optional[str] = None
+    ip: Optional[str] = None
+    detail: str = ""
 
 
 def to_dict(obj) -> dict:
