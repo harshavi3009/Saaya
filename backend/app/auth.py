@@ -13,7 +13,8 @@ How it works
 Roles (hierarchy): admin > member > caretaker; elder is Ma's own phone.
 - admin: everything, plus join requests, roles, removing people, new invite code, security log, demo reset.
 - member: family. Everything except the admin things above.
-- caretaker: paid help. Sees only their own tasks; no demo buttons, doctor links, task edits or group settings.
+- caretaker: paid help. Sees Ma's tasks and their own (and can tick them off); no demo buttons, doctor links,
+  task edits, shift planning or group settings.
 - elder: only Elder Mode (now/today, mark own task done, SOS). The elder's person id is always "ma".
 Nobody can pick or switch their own role; only the admin changes roles.
 
@@ -83,6 +84,8 @@ CARETAKER_BLOCKED = ADMIN_ONLY + [
     ("*", re.compile(r"^/api/demo/")),
     ("POST", re.compile(r"^/api/doctor-links$")),
     ("PATCH", re.compile(r"^/api/tasks/\d+$")),
+    ("POST", re.compile(r"^/api/shifts$")),          # planning the roster is for the family
+    ("DELETE", re.compile(r"^/api/shifts/\d+$")),
 ]
 
 MAX_BODY = 64 * 1024                 # JSON and other bodies

@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from sqlmodel import Session
 
-from ..auth import me, my_role
+from ..auth import ELDER_ID, me, my_role
 from ..db import get_session
 from ..models import Task, to_dict
 from ..services import band, roster, tasks as tasks_svc
@@ -28,9 +28,11 @@ class SosBody(BaseModel):
 def done(task_id: int, request: Request, body: Optional[DoneBody] = None, session: Session = Depends(get_session)):
     body = body or DoneBody()
     who = me(request) or body.by
-    if my_role(request) in ("elder", "caretaker"):   # Ma and caretakers can only tick off their own tasks
+    role = my_role(request)
+    if role in ("elder", "caretaker"):   # Ma: only her own tasks; caretakers: their own and Ma's (they look after her)
         t = session.get(Task, task_id)
-        if t and t.assignee_id != who:
+        allowed = {who} | ({ELDER_ID} if role == "caretaker" else set())
+        if t and t.assignee_id not in allowed:
             raise HTTPException(403, "This task is not yours")
     task = tasks_svc.mark_done(session, task_id, who, body.source)
     if not task:
