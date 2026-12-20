@@ -62,6 +62,7 @@ let events = [
   { id: 6, at: iso(today, 12, 15), type: 'band.obstacle', source: 'band', actor_id: null, task_id: null, data: { distance_cm: 38 } },
 ]
 let nextEventId = 100
+let bandMedicineOnly = false
 
 // ---- tiny live-update bus so useLive works in mock mode ----
 const listeners = new Set()
@@ -132,6 +133,20 @@ export async function handle(method, path, body, query = {}) {
     return delay({ ok: true })
   }
 
+  if (path === '/api/shifts' && method === 'POST') {
+    const made = []
+    for (let d = 0; d < (body.days || 1); d++) {
+      const shift = (t) => { const x = new Date(t); x.setDate(x.getDate() + d); return `${dateStr(x)}T${pad(x.getHours())}:${pad(x.getMinutes())}:00` }
+      made.push({ id: 1000 + shifts.length, person_id: body.person_id, start: shift(body.start), end: shift(body.end), label: body.label || '' })
+      shifts.push(made[made.length - 1])
+    }
+    logEvent('shift.added', 'app', null, null, { person_id: body.person_id })
+    return delay(made)
+  }
+  if ((m = path.match(/^\/api\/shifts\/(\d+)$/)) && method === 'DELETE') {
+    shifts = shifts.filter((x) => x.id !== Number(m[1])); logEvent('shift.removed', 'app', null, null, {})
+    return delay({ ok: true })
+  }
   if (path === '/api/shifts') return delay(shifts)
   if (path === '/api/on-duty') {
     const n = nowIso(); const s = shifts.find((x) => x.start <= n && n < x.end) || shifts[0]
@@ -197,6 +212,10 @@ export async function handle(method, path, body, query = {}) {
     return delay({ token: 'demo-token', url: `${location.origin}/doctor/demo-token`, expires_at: iso(addDays(today, 1), 12) })
 
   if (path === '/api/demo/reset') return delay({ ok: true })
+  if (path === '/api/demo/band-mode') {
+    if (method === 'POST') { bandMedicineOnly = !!body?.medicine_only; emit({ kind: 'band_mode', medicine_only: bandMedicineOnly }) }
+    return delay({ medicine_only: bandMedicineOnly })
+  }
   if ((m = path.match(/^\/api\/demo\/due-now\/(\d+)$/))) {
     const t = find(tasks, m[1]); t.status = 'reminding'; t.due_at = nowIso(); emit({ kind: 'task', task: t })
     setTimeout(() => emit({ kind: 'alert', level: 2, title: `${t.title} not done`, body: 'Ma has not responded', task_id: t.id, to: ['rohan'] }), 3000)
