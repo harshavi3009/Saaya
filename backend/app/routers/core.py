@@ -113,6 +113,14 @@ def patch_task(task_id: int, body: TaskPatch, session: Session = Depends(get_ses
 
 
 # ---- events ----
+@router.get("/alerts")
+def my_alerts(request: Request, since_id: Optional[int] = None):
+    """Alerts for this phone's person (the same ones the live banner shows), for real phone notifications.
+    Call without since_id first: it only returns last_id, then ask with since_id=last_id every few seconds."""
+    from ..services.alerts import alerts_for
+    return alerts_for(me(request), since_id)
+
+
 @router.get("/events")
 def list_events(since_id: Optional[int] = None, limit: int = 50, types: Optional[str] = None,
                 session: Session = Depends(get_session)):

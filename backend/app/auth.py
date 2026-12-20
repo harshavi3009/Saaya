@@ -72,6 +72,7 @@ ELDER_ALLOWED = PENDING_ALLOWED + [
     ("GET", re.compile(r"^/api/elder/(now|today)$")),
     ("POST", re.compile(r"^/api/tasks/\d+/done$")),
     ("POST", re.compile(r"^/api/sos$")),
+    ("GET", re.compile(r"^/api/alerts$")),   # "Time for BP tablet" on the elder phone's lock screen
 ]
 ADMIN_ONLY = [
     ("*", re.compile(r"^/api/groups/(requests|members|new-code)")),
